@@ -1,0 +1,2991 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>星影のラブレター 〜夏が終わる、その前に〜</title>
+<style>
+  :root {
+    --accent: #e87a90;
+    --accent-soft: #f7b7c4;
+    --gold: #f5d38c;
+    --bg-dark: #0b0e17;
+    --glass: rgba(12, 16, 28, 0.84);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --text-main: #f5f7fc;
+    --text-sub: #b7c2d9;
+    --dialogue-size: 18px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg-dark);
+    color: var(--text-main);
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", system-ui, sans-serif;
+  }
+
+  #app {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: #090c14;
+  }
+
+  /* ===== BACKGROUND LAYERS ===== */
+  #bg-stage {
+    position: absolute;
+    inset: -3%;
+    width: 106%;
+    height: 106%;
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1), filter 0.8s ease;
+    overflow: hidden;
+  }
+
+  .bg-scene {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 1.1s ease;
+    pointer-events: none;
+  }
+
+  .bg-scene.active {
+    opacity: 1;
+  }
+
+  .bg-scene svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+  }
+
+  #fx-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  #scene-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    background: radial-gradient(ellipse at 50% 42%, transparent 45%, rgba(6, 9, 18, 0.56) 100%);
+    transition: background 0.8s ease;
+  }
+
+  #screen-flash {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 40;
+    transition: opacity 0.45s ease;
+  }
+
+  /* ===== HEROINE STAGE ===== */
+  #heroine-layer {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 10;
+    overflow: hidden;
+  }
+
+  #heroine-rig {
+    position: relative;
+    width: min(86vw, 520px);
+    height: min(92dvh, 780px);
+    transform-origin: 50% 92%;
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+    transition: opacity 0.6s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), filter 0.8s ease;
+    will-change: transform, opacity, filter;
+  }
+
+  #heroine-rig.visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  #heroine-breathe {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-origin: 50% 92%;
+    animation: heroineBreathe 4.6s ease-in-out infinite;
+  }
+
+  #heroine-motion {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-origin: 50% 92%;
+  }
+
+  #heroine-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.38));
+    transition: opacity 0.35s ease;
+  }
+
+  /* Optional local assets PNG stack (auto-activated if ./assets/sprite_*.png exists) */
+  #heroine-png-stack {
+    position: absolute;
+    inset: 0;
+    display: none;
+  }
+
+  #heroine-png-stack.enabled {
+    display: block;
+  }
+
+  .png-expr {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center bottom;
+    opacity: 0;
+    transition: opacity 0.32s ease;
+    filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.38));
+  }
+
+  .png-expr.active {
+    opacity: 1;
+  }
+
+  /* SVG Expression Crossfade */
+  .expr-layer {
+    opacity: 0;
+    transition: opacity 0.28s ease;
+  }
+
+  .expr-layer.active {
+    opacity: 1;
+  }
+
+  #blink-group {
+    opacity: 0;
+    transition: opacity 0.06s linear;
+  }
+
+  #blink-group.blinking {
+    opacity: 1;
+  }
+
+  #lipsync-group {
+    opacity: 0;
+    transition: opacity 0.05s linear;
+  }
+
+  #lipsync-group.talking {
+    opacity: 1;
+  }
+
+  #hair-back-sway {
+    transform-origin: 210px 130px;
+    animation: hairSway 5.8s ease-in-out infinite;
+  }
+
+  #hair-front-sway {
+    transform-origin: 210px 95px;
+    animation: hairSwayFront 5.2s ease-in-out infinite;
+  }
+
+  #ribbon-sway {
+    transform-origin: 210px 302px;
+    animation: ribbonSway 4.6s ease-in-out infinite;
+  }
+
+  /* Scene Lighting Tints on Heroine */
+  .light-classroom { filter: brightness(1.03) saturate(1.02) sepia(0.06); }
+  .light-rooftop { filter: brightness(0.98) saturate(1.12) sepia(0.18) hue-rotate(-8deg); }
+  .light-observatory { filter: brightness(0.86) contrast(1.06) saturate(0.92) hue-rotate(8deg); }
+  .light-festival { filter: brightness(0.96) contrast(1.05) saturate(1.1) sepia(0.14); }
+  .light-entrance_rain { filter: brightness(0.91) contrast(1.02) saturate(0.84) hue-rotate(6deg); }
+  .light-riverside { filter: brightness(0.97) saturate(1.15) sepia(0.16) hue-rotate(-5deg); }
+
+  /* Tailored Character Motions */
+  @keyframes heroineBreathe {
+    0%, 100% { transform: translateY(0px) scaleY(1) scaleX(1); }
+    50% { transform: translateY(-3px) scaleY(1.008) scaleX(0.998); }
+  }
+
+  @keyframes hairSway {
+    0%, 100% { transform: rotate(0deg); }
+    50% { transform: rotate(0.75deg); }
+  }
+
+  @keyframes hairSwayFront {
+    0%, 100% { transform: rotate(0deg); }
+    50% { transform: rotate(-0.55deg); }
+  }
+
+  @keyframes ribbonSway {
+    0%, 100% { transform: rotate(0deg); }
+    50% { transform: rotate(1.1deg); }
+  }
+
+  .motion-bounce { animation: mBounce 0.56s cubic-bezier(0.28, 0.84, 0.42, 1); }
+  @keyframes mBounce {
+    0% { transform: translateY(0) scale(1); }
+    35% { transform: translateY(-14px) scale(1.015); }
+    65% { transform: translateY(2px) scale(0.995); }
+    100% { transform: translateY(0) scale(1); }
+  }
+
+  .motion-nod { animation: mNod 0.55s ease-in-out; }
+  @keyframes mNod {
+    0%, 100% { transform: translateY(0); }
+    45% { transform: translateY(10px) scale(0.996); }
+  }
+
+  .motion-shake { animation: mShake 0.42s ease-in-out; }
+  @keyframes mShake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-8px); }
+    45% { transform: translateX(7px); }
+    70% { transform: translateX(-4px); }
+  }
+
+  .motion-shy { animation: mShy 1.15s ease-in-out; }
+  @keyframes mShy {
+    0%, 100% { transform: rotate(0deg) translateY(0); }
+    30% { transform: rotate(-1.5deg) translateY(4px); }
+    70% { transform: rotate(1.4deg) translateY(3px); }
+  }
+
+  .motion-zoom { animation: mZoom 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+  @keyframes mZoom {
+    0% { transform: scale(1) translateY(0); }
+    100% { transform: scale(1.06) translateY(12px); }
+  }
+
+  .motion-drop { animation: mDrop 0.7s ease-out; }
+  @keyframes mDrop {
+    0% { transform: translateY(0); }
+    45% { transform: translateY(12px) scale(0.99); }
+    100% { transform: translateY(4px) scale(0.995); }
+  }
+
+  /* ===== TOP HUD ===== */
+  #hud-top {
+    position: absolute;
+    top: calc(10px + var(--safe-top));
+    left: calc(14px + var(--safe-left));
+    right: calc(14px + var(--safe-right));
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    z-index: 20;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+
+  #hud-top > * {
+    pointer-events: auto;
+  }
+
+  .hud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--text-sub);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  }
+
+  .hud-pill strong {
+    color: var(--text-main);
+    font-weight: 600;
+  }
+
+  .hud-stats {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .heart-meter {
+    color: var(--accent-soft);
+    font-weight: 600;
+  }
+
+  /* ===== DIALOGUE AREA (WIDE) ===== */
+  #dialogue-wrap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(14px + var(--safe-bottom));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 calc(12px + var(--safe-left)) 0 calc(12px + var(--safe-right));
+    z-index: 22;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+
+  #dialogue-box {
+    width: min(95vw, 1180px);
+    min-height: 204px;
+    background: linear-gradient(180deg, rgba(16, 21, 36, 0.88) 0%, rgba(10, 14, 25, 0.94) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 18px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #dialogue-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 18px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  #speaker-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--accent-soft);
+    min-height: 22px;
+  }
+
+  #speaker-badge.narration {
+    color: var(--text-sub);
+    font-weight: 500;
+    font-size: 13px;
+  }
+
+  #speaker-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    display: inline-block;
+  }
+
+  #speaker-badge.narration #speaker-dot {
+    display: none;
+  }
+
+  .ctrl-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .ctrl-btn {
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-main);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+  }
+
+  .ctrl-btn:hover, .ctrl-btn.active {
+    background: rgba(232, 122, 144, 0.24);
+    border-color: var(--accent-soft);
+    color: #fff;
+  }
+
+  .ctrl-btn.desktop-only {
+    display: inline-flex;
+  }
+
+  #dialogue-body {
+    position: relative;
+    flex: 1;
+    padding: 16px 24px 20px;
+    overflow-y: auto;
+    max-height: 210px;
+  }
+
+  #dialogue-text {
+    margin: 0;
+    font-size: var(--dialogue-size);
+    line-height: 1.82;
+    letter-spacing: 0.03em;
+    color: var(--text-main);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  #next-caret {
+    display: inline-block;
+    margin-left: 6px;
+    color: var(--accent-soft);
+    font-size: 14px;
+    opacity: 0;
+    animation: caretPulse 1.1s ease-in-out infinite;
+  }
+
+  #next-caret.show {
+    opacity: 1;
+  }
+
+  @keyframes caretPulse {
+    0%, 100% { transform: translateY(0); opacity: 0.95; }
+    50% { transform: translateY(3px); opacity: 0.35; }
+  }
+
+  /* ===== CHOICES ===== */
+  #choices-overlay {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    padding: 20px 16px 210px;
+    z-index: 26;
+    background: rgba(6, 9, 18, 0.28);
+  }
+
+  #choices-overlay.active {
+    display: flex;
+  }
+
+  .choice-btn {
+    width: min(92vw, 680px);
+    padding: 15px 22px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: linear-gradient(135deg, rgba(20, 26, 45, 0.92), rgba(32, 24, 46, 0.92));
+    color: var(--text-main);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .choice-btn::before {
+    content: "✦";
+    color: var(--accent-soft);
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+
+  .choice-btn:hover, .choice-btn:active {
+    transform: translateY(-2px) scale(1.01);
+    border-color: var(--accent-soft);
+    background: linear-gradient(135deg, rgba(232, 122, 144, 0.32), rgba(40, 28, 56, 0.94));
+  }
+
+  /* ===== TITLE SCREEN ===== */
+  #title-screen {
+    position: absolute;
+    inset: 0;
+    z-index: 35;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: calc(28px + var(--safe-top)) calc(22px + var(--safe-right)) calc(26px + var(--safe-bottom)) calc(22px + var(--safe-left));
+    background: linear-gradient(90deg, rgba(8, 12, 24, 0.86) 0%, rgba(8, 12, 24, 0.56) 52%, rgba(8, 12, 24, 0.22) 100%);
+    transition: opacity 0.6s ease;
+  }
+
+  #title-screen.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .title-brand {
+    max-width: 560px;
+    margin-top: min(8dvh, 64px);
+  }
+
+  .title-tag {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(232, 122, 144, 0.18);
+    border: 1px solid rgba(247, 183, 196, 0.4);
+    color: var(--accent-soft);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    margin-bottom: 14px;
+  }
+
+  .title-main {
+    margin: 0;
+    font-size: clamp(30px, 5.2vw, 52px);
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: 0.06em;
+    background: linear-gradient(180deg, #ffffff 0%, #f5d8e2 65%, #e8a4b8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.6));
+  }
+
+  .title-sub {
+    margin: 10px 0 0;
+    font-size: clamp(14px, 2vw, 18px);
+    color: var(--text-sub);
+    letter-spacing: 0.12em;
+  }
+
+  .title-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(88vw, 330px);
+    margin-bottom: 8px;
+  }
+
+  .menu-btn {
+    padding: 14px 20px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(14, 19, 34, 0.78);
+    color: var(--text-main);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: left;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.22s ease;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .menu-btn.primary {
+    background: linear-gradient(135deg, rgba(232, 122, 144, 0.88), rgba(168, 72, 108, 0.92));
+    border-color: rgba(255, 218, 226, 0.55);
+    box-shadow: 0 10px 26px rgba(232, 122, 144, 0.34);
+  }
+
+  .menu-btn:hover {
+    transform: translateX(4px);
+    border-color: var(--accent-soft);
+  }
+
+  .menu-btn span.small {
+    font-size: 11px;
+    opacity: 0.78;
+    font-weight: 500;
+  }
+
+  /* ===== MODALS ===== */
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    padding: calc(16px + var(--safe-top)) 14px calc(16px + var(--safe-bottom));
+    background: rgba(5, 8, 16, 0.74);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .modal-card {
+    width: min(94vw, 720px);
+    max-height: 84dvh;
+    background: rgba(14, 19, 34, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 18px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  }
+
+  .modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .modal-head h2 {
+    margin: 0;
+    font-size: 17px;
+    letter-spacing: 0.06em;
+  }
+
+  .close-btn {
+    border: none;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    font-size: 18px;
+    cursor: pointer;
+  }
+
+  .modal-body {
+    padding: 18px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .slot-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px;
+  }
+
+  .slot-card {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .slot-card:hover {
+    border-color: var(--accent-soft);
+    background: rgba(232, 122, 144, 0.12);
+  }
+
+  .slot-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent-soft);
+    margin-bottom: 4px;
+  }
+
+  .slot-preview {
+    font-size: 12px;
+    color: var(--text-sub);
+    line-height: 1.45;
+  }
+
+  .log-item {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border-left: 3px solid var(--accent);
+  }
+
+  .log-speaker {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent-soft);
+    margin-bottom: 4px;
+  }
+
+  .log-text {
+    font-size: 14px;
+    line-height: 1.65;
+  }
+
+  .setting-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .setting-row label {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .pill-group {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .pill-opt {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-main);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .pill-opt.active {
+    background: var(--accent);
+    border-color: var(--accent-soft);
+    color: #fff;
+  }
+
+  .name-input {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.07);
+    color: #fff;
+    font-size: 16px;
+    outline: none;
+  }
+
+  .name-input:focus {
+    border-color: var(--accent-soft);
+  }
+
+  .ending-card {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .ending-card.unlocked {
+    border-color: rgba(245, 211, 140, 0.45);
+    background: rgba(245, 211, 140, 0.08);
+  }
+
+  .ending-tier {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--gold);
+    letter-spacing: 0.08em;
+  }
+
+  .ending-name {
+    font-size: 15px;
+    font-weight: 700;
+    margin: 3px 0;
+  }
+
+  .ending-hint {
+    font-size: 12px;
+    color: var(--text-sub);
+  }
+
+  /* ===== ENDING CARD OVERLAY ===== */
+  #ending-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 45;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 28px;
+    background: radial-gradient(circle at center, rgba(20, 24, 42, 0.82), rgba(6, 8, 16, 0.96));
+    backdrop-filter: blur(12px);
+  }
+
+  #ending-overlay.open {
+    display: flex;
+  }
+
+  #ending-badge {
+    font-size: 13px;
+    letter-spacing: 0.2em;
+    color: var(--gold);
+    margin-bottom: 10px;
+  }
+
+  #ending-title {
+    font-size: clamp(26px, 4.5vw, 42px);
+    margin: 0 0 10px;
+  }
+
+  #ending-subtitle {
+    font-size: 15px;
+    color: var(--text-sub);
+    max-width: 520px;
+    line-height: 1.75;
+    margin-bottom: 24px;
+  }
+
+  /* ===== TOAST & UI HIDE ===== */
+  #toast {
+    position: absolute;
+    top: calc(58px + var(--safe-top));
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    padding: 9px 18px;
+    border-radius: 999px;
+    background: rgba(16, 22, 38, 0.94);
+    border: 1px solid var(--accent-soft);
+    color: #fff;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 60;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  #ui-hidden-hint {
+    position: absolute;
+    bottom: calc(18px + var(--safe-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.55);
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 12px;
+    display: none;
+    z-index: 30;
+    cursor: pointer;
+  }
+
+  .ui-hidden #hud-top,
+  .ui-hidden #dialogue-wrap {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .ui-hidden #ui-hidden-hint {
+    display: block;
+  }
+
+  /* ===== MOBILE QUICK SHEET ===== */
+  #quick-sheet {
+    position: absolute;
+    inset: 0;
+    z-index: 48;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(5, 8, 16, 0.6);
+    backdrop-filter: blur(6px);
+  }
+
+  #quick-sheet.open {
+    display: flex;
+  }
+
+  .sheet-panel {
+    width: min(100%, 520px);
+    background: rgba(14, 19, 34, 0.97);
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 20px 20px 0 0;
+    padding: 18px 16px calc(20px + var(--safe-bottom));
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .sheet-btn {
+    padding: 13px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .sheet-btn.span2 {
+    grid-column: span 2;
+    background: rgba(232, 122, 144, 0.18);
+    border-color: rgba(247, 183, 196, 0.35);
+  }
+
+  /* ===== RESPONSIVE MOBILE PORTRAIT & LANDSCAPE ===== */
+  @media (max-width: 768px) {
+    .ctrl-btn.desktop-only {
+      display: none;
+    }
+
+    #heroine-rig {
+      width: min(98vw, 460px);
+      height: min(76dvh, 620px);
+      margin-bottom: 132px;
+    }
+
+    #dialogue-box {
+      width: 100%;
+      min-height: 182px;
+      border-radius: 16px;
+    }
+
+    #dialogue-body {
+      padding: 12px 16px 16px;
+      max-height: 168px;
+    }
+
+    #title-screen {
+      background: linear-gradient(180deg, rgba(8, 12, 24, 0.65) 0%, rgba(8, 12, 24, 0.25) 45%, rgba(8, 12, 24, 0.9) 100%);
+    }
+
+    .title-brand {
+      margin-top: 8px;
+    }
+
+    .title-menu {
+      width: 100%;
+    }
+  }
+
+  @media (max-height: 500px) and (orientation: landscape) {
+    #heroine-rig {
+      width: auto;
+      height: 94dvh;
+      margin-bottom: 0;
+    }
+
+    #dialogue-box {
+      min-height: 118px;
+    }
+
+    #dialogue-body {
+      padding: 8px 16px 10px;
+      max-height: 86px;
+    }
+
+    #choices-overlay {
+      padding: 12px 16px 128px;
+      gap: 8px;
+    }
+
+    .choice-btn {
+      padding: 10px 16px;
+      font-size: 14px;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- ===== 6 ANIMATED BUILT-IN SCENES ===== -->
+  <div id="bg-stage">
+    <!-- 1. Classroom Afternoon -->
+    <div class="bg-scene active" data-scene="classroom">
+      <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="cSky" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#87c5f5"/>
+            <stop offset="55%" stop-color="#d8ecfb"/>
+            <stop offset="100%" stop-color="#ffe5be"/>
+          </linearGradient>
+          <linearGradient id="cWall" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f2e7d5"/>
+            <stop offset="100%" stop-color="#d7c2a3"/>
+          </linearGradient>
+          <linearGradient id="cSun" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff3cf" stop-opacity="0.62"/>
+            <stop offset="100%" stop-color="#ffb870" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="cFloor" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#8d6241"/>
+            <stop offset="100%" stop-color="#5d3c25"/>
+          </linearGradient>
+        </defs>
+        <rect width="1280" height="720" fill="url(#cWall)"/>
+        <rect x="0" y="540" width="1280" height="180" fill="url(#cFloor)"/>
+        <!-- Windows -->
+        <rect x="60" y="75" width="520" height="330" fill="url(#cSky)"/>
+        <circle cx="240" cy="180" r="95" fill="#fff7dc" opacity="0.45"/>
+        <path d="M60 320 Q190 270 330 310 T580 300 L580 405 L60 405 Z" fill="#89a87a" opacity="0.6"/>
+        <g stroke="#e6d6bf" stroke-width="14" fill="none">
+          <rect x="60" y="75" width="520" height="330"/>
+          <line x1="233" y1="75" x2="233" y2="405"/>
+          <line x1="406" y1="75" x2="406" y2="405"/>
+          <line x1="60" y1="240" x2="580" y2="240"/>
+        </g>
+        <!-- Blackboard -->
+        <rect x="665" y="105" width="540" height="270" rx="6" fill="#23483b" stroke="#855a37" stroke-width="14"/>
+        <rect x="680" y="378" width="510" height="12" fill="#9a6b43"/>
+        <path d="M720 175 L860 175 M720 215 L930 215 M720 255 L820 255" stroke="#ffffff" stroke-opacity="0.22" stroke-width="4" stroke-linecap="round"/>
+        <!-- Desks -->
+        <g fill="#b58355" stroke="#6f4828" stroke-width="3">
+          <rect x="130" y="510" width="210" height="18" rx="3"/>
+          <rect x="440" y="520" width="220" height="18" rx="3"/>
+          <rect x="860" y="510" width="220" height="18" rx="3"/>
+        </g>
+        <!-- Light shafts -->
+        <polygon points="80,85 560,85 1040,720 340,720" fill="url(#cSun)"/>
+        <polygon points="180,85 410,85 780,720 440,720" fill="url(#cSun)" opacity="0.65"/>
+      </svg>
+    </div>
+
+    <!-- 2. Rooftop Sunset -->
+    <div class="bg-scene" data-scene="rooftop">
+      <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="rSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2a244f"/>
+            <stop offset="35%" stop-color="#8a3d63"/>
+            <stop offset="70%" stop-color="#ea7452"/>
+            <stop offset="100%" stop-color="#ffd084"/>
+          </linearGradient>
+          <radialGradient id="rSun" cx="50%" cy="62%" r="36%">
+            <stop offset="0%" stop-color="#fff5cc" stop-opacity="0.95"/>
+            <stop offset="45%" stop-color="#ff9b54" stop-opacity="0.45"/>
+            <stop offset="100%" stop-color="#ff9b54" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1280" height="720" fill="url(#rSky)"/>
+        <rect width="1280" height="720" fill="url(#rSun)"/>
+        <circle cx="640" cy="435" r="78" fill="#fff4cf" opacity="0.9"/>
+        <!-- Clouds -->
+        <g fill="#ffb68c" opacity="0.38">
+          <ellipse cx="260" cy="210" rx="190" ry="30"/>
+          <ellipse cx="980" cy="190" rx="220" ry="34"/>
+          <ellipse cx="760" cy="290" rx="170" ry="22"/>
+        </g>
+        <!-- Distant city silhouette -->
+        <path d="M0 530 L0 475 L70 475 L70 445 L145 445 L145 495 L230 495 L230 420 L315 420 L315 480 L430 480 L430 455 L520 455 L520 500 L760 500 L760 440 L860 440 L860 475 L980 475 L980 415 L1080 415 L1080 465 L1200 465 L1200 435 L1280 435 L1280 545 L0 545 Z" fill="#2c1c36" opacity="0.72"/>
+        <!-- Rooftop floor & fence -->
+        <rect x="0" y="535" width="1280" height="185" fill="#3a2f3d"/>
+        <rect x="0" y="520" width="1280" height="18" fill="#544559"/>
+        <g stroke="#241c29" stroke-width="5" opacity="0.65">
+          <line x1="0" y1="315" x2="1280" y2="315"/>
+          <line x1="160" y1="315" x2="160" y2="525"/>
+          <line x1="420" y1="315" x2="420" y2="525"/>
+          <line x1="680" y1="315" x2="680" y2="525"/>
+          <line x1="940" y1="315" x2="940" y2="525"/>
+          <line x1="1160" y1="315" x2="1160" y2="525"/>
+        </g>
+      </svg>
+    </div>
+
+    <!-- 3. Starry Observatory -->
+    <div class="bg-scene" data-scene="observatory">
+      <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="oSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#050918"/>
+            <stop offset="52%" stop-color="#0f1b3d"/>
+            <stop offset="100%" stop-color="#1d3566"/>
+          </linearGradient>
+          <radialGradient id="milky" cx="62%" cy="32%" r="55%">
+            <stop offset="0%" stop-color="#7faeff" stop-opacity="0.28"/>
+            <stop offset="50%" stop-color="#b88dff" stop-opacity="0.12"/>
+            <stop offset="100%" stop-color="#050918" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1280" height="720" fill="url(#oSky)"/>
+        <rect width="1280" height="720" fill="url(#milky)"/>
+        <!-- Crescent Moon -->
+        <circle cx="980" cy="145" r="46" fill="#fff7d6" opacity="0.92"/>
+        <circle cx="963" cy="136" r="42" fill="#0c1532"/>
+        <!-- Observatory hill & dome -->
+        <path d="M0 595 Q340 490 660 545 T1280 515 L1280 720 L0 720 Z" fill="#0b1224"/>
+        <path d="M840 530 A115 105 0 0 1 1070 530 Z" fill="#1b2745" stroke="#475c8f" stroke-width="2"/>
+        <rect x="830" y="530" width="250" height="65" fill="#131c34"/>
+        <!-- Distant town lights -->
+        <g fill="#ffdca4" opacity="0.72">
+          <circle cx="150" cy="565" r="2.5"/><circle cx="190" cy="572" r="2"/><circle cx="240" cy="562" r="2.2"/>
+          <circle cx="310" cy="558" r="2.5"/><circle cx="385" cy="568" r="2"/><circle cx="470" cy="575" r="2.2"/>
+        </g>
+      </svg>
+    </div>
+
+    <!-- 4. Summer Festival Shrine -->
+    <div class="bg-scene" data-scene="festival">
+      <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="fSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#0b1024"/>
+            <stop offset="65%" stop-color="#221b3b"/>
+            <stop offset="100%" stop-color="#472840"/>
+          </linearGradient>
+          <radialGradient id="lanternGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffdd94" stop-opacity="0.9"/>
+            <stop offset="100%" stop-color="#ff6b4a" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1280" height="720" fill="url(#fSky)"/>
+        <!-- Shrine Torii -->
+        <g fill="#a12929">
+          <rect x="140" y="210" width="1000" height="26" rx="10"/>
+          <rect x="190" y="268" width="900" height="18"/>
+          <rect x="275" y="220" width="38" height="420"/>
+          <rect x="967" y="220" width="38" height="420"/>
+        </g>
+        <!-- Lantern string -->
+        <path d="M0 155 Q320 230 640 165 T1280 155" stroke="#1b1322" stroke-width="4" fill="none"/>
+        <g>
+          <circle cx="190" cy="195" r="46" fill="url(#lanternGlow)"/>
+          <ellipse cx="190" cy="195" rx="18" ry="24" fill="#ff9e66" stroke="#852222" stroke-width="2"/>
+          <circle cx="390" cy="202" r="46" fill="url(#lanternGlow)"/>
+          <ellipse cx="390" cy="202" rx="18" ry="24" fill="#ffbe78" stroke="#852222" stroke-width="2"/>
+          <circle cx="890" cy="198" r="46" fill="url(#lanternGlow)"/>
+          <ellipse cx="890" cy="198" rx="18" ry="24" fill="#ff9e66" stroke="#852222" stroke-width="2"/>
+          <circle cx="1090" cy="186" r="46" fill="url(#lanternGlow)"/>
+          <ellipse cx="1090" cy="186" rx="18" ry="24" fill="#ffbe78" stroke="#852222" stroke-width="2"/>
+        </g>
+        <!-- Stone ground -->
+        <rect x="0" y="545" width="1280" height="175" fill="#1d1826"/>
+        <polygon points="480,545 800,545 960,720 320,720" fill="#2d2638"/>
+      </svg>
+    </div>
+
+    <!-- 5. Rainy School Entrance -->
+    <div class="bg-scene" data-scene="entrance_rain">
+      <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="rainSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#3e4b5c"/>
+            <stop offset="60%" stop-color="#6b7b8f"/>
+            <stop offset="100%" stop-color="#9aaab8"/>
+          </linearGradient>
+        </defs>
+        <rect width="1280" height="720" fill="url(#rainSky)"/>
+        <!-- Outside wet trees -->
+        <path d="M0 470 Q180 390 360 445 T760 430 T1280 460 L1280 560 L0 560 Z" fill="#3a4c52" opacity="0.65"/>
+        <!-- Concrete pillars & canopy -->
+        <rect x="0" y="0" width="1280" height="115" fill="#2c3340"/>
+        <rect x="0" y="0" width="160" height="720" fill="#3a4252"/>
+        <rect x="1120" y="0" width="160" height="720" fill="#3a4252"/>
+        <!-- Wet floor reflections -->
+        <rect x="0" y="540" width="1280" height="180" fill="#465263"/>
+        <ellipse cx="420" cy="610" rx="180" ry="18" fill="#a8c2d9" opacity="0.22"/>
+        <ellipse cx="860" cy="625" rx="220" ry="22" fill="#a8c2d9" opacity="0.2"/>
+      </svg>
+    </div>
+
+    <!-- 6. Twilight Riverside -->
+    <div class="bg-scene" data-scene="riverside">
+      <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="rvSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#1d224a"/>
+            <stop offset="42%" stop-color="#69426e"/>
+            <stop offset="76%" stop-color="#de7c68"/>
+            <stop offset="100%" stop-color="#ffd59c"/>
+          </linearGradient>
+          <linearGradient id="rvWater" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#c96f6b"/>
+            <stop offset="50%" stop-color="#5a3f66"/>
+            <stop offset="100%" stop-color="#202240"/>
+          </linearGradient>
+        </defs>
+        <rect width="1280" height="450" fill="url(#rvSky)"/>
+        <rect x="0" y="450" width="1280" height="270" fill="url(#rvWater)"/>
+        <!-- Bridge silhouette -->
+        <g stroke="#291d38" stroke-width="4" fill="none" opacity="0.72">
+          <line x1="0" y1="435" x2="1280" y2="435"/>
+          <path d="M120 435 L180 390 L240 435 L300 390 L360 435 L420 390 L480 435"/>
+          <path d="M800 435 L860 390 L920 435 L980 390 L1040 435 L1100 390 L1160 435"/>
+        </g>
+        <!-- Water shimmer -->
+        <g fill="#ffe2b0" opacity="0.45">
+          <rect x="540" y="472" width="200" height="5" rx="3"/>
+          <rect x="500" y="495" width="260" height="4" rx="2"/>
+          <rect x="560" y="520" width="160" height="4" rx="2"/>
+          <rect x="530" y="552" width="210" height="3" rx="2"/>
+        </g>
+        <!-- Grass slope -->
+        <path d="M0 570 Q280 545 520 620 L520 720 L0 720 Z" fill="#1e292b"/>
+        <path d="M1280 560 Q1000 545 780 630 L780 720 L1280 720 Z" fill="#1b2427"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Particle FX Canvas -->
+  <canvas id="fx-canvas"></canvas>
+  <div id="scene-vignette"></div>
+
+  <!-- ===== BRAND-NEW HEROINE STAGE (EXACT MATCH TO NEW LOOK) ===== -->
+  <div id="heroine-layer">
+    <div id="heroine-rig" class="light-classroom">
+      <div id="heroine-breathe">
+        <div id="heroine-motion">
+          <!-- Optional Auto-Loaded PNG Stack (if user places ./assets/sprite_*.png) -->
+          <div id="heroine-png-stack">
+            <img class="png-expr active" data-expr="neutral" alt="天宮 栞">
+            <img class="png-expr" data-expr="happy" alt="天宮 栞">
+            <img class="png-expr" data-expr="angry" alt="天宮 栞">
+            <img class="png-expr" data-expr="sad" alt="天宮 栞">
+            <img class="png-expr" data-expr="blush" alt="天宮 栞">
+            <img class="png-expr" data-expr="surprised" alt="天宮 栞">
+          </div>
+
+          <!-- Built-in Semi-Realistic Painterly SVG Heroine (Zero-Download Immediate Render) -->
+          <svg id="heroine-svg" viewBox="0 0 420 640" xmlns="http://www.w3.org/2000/svg" aria-label="天宮 栞">
+            <defs>
+              <!-- Skin Gradients -->
+              <linearGradient id="skinFace" x1="0.5" y1="0" x2="0.5" y2="1">
+                <stop offset="0%" stop-color="#fff1e6"/>
+                <stop offset="68%" stop-color="#f9dfd0"/>
+                <stop offset="100%" stop-color="#ecc3ae"/>
+              </linearGradient>
+              <linearGradient id="skinNeck" x1="0.5" y1="0" x2="0.5" y2="1">
+                <stop offset="0%" stop-color="#dcb09a"/>
+                <stop offset="38%" stop-color="#f5d7c6"/>
+                <stop offset="100%" stop-color="#f9e2d4"/>
+              </linearGradient>
+              <linearGradient id="skinArm" x1="0" y1="0" x2="1" y2="0.4">
+                <stop offset="0%" stop-color="#f1ccb8"/>
+                <stop offset="50%" stop-color="#fbe4d7"/>
+                <stop offset="100%" stop-color="#ebc0aa"/>
+              </linearGradient>
+              <!-- Cheek Blush -->
+              <radialGradient id="cheekSoft" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ea8c8c" stop-opacity="0.42"/>
+                <stop offset="65%" stop-color="#f0a29d" stop-opacity="0.16"/>
+                <stop offset="100%" stop-color="#f0a29d" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="cheekDeep" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#e86f7c" stop-opacity="0.68"/>
+                <stop offset="65%" stop-color="#ef8a94" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="#ef8a94" stop-opacity="0"/>
+              </radialGradient>
+              <!-- Hair Gradients (Dark Brown Straight) -->
+              <linearGradient id="hairMain" x1="0.5" y1="0" x2="0.5" y2="1">
+                <stop offset="0%" stop-color="#3c2d28"/>
+                <stop offset="35%" stop-color="#2e211d"/>
+                <stop offset="100%" stop-color="#1e1513"/>
+              </linearGradient>
+              <linearGradient id="hairBack" x1="0.5" y1="0" x2="0.5" y2="1">
+                <stop offset="0%" stop-color="#2a1e1b"/>
+                <stop offset="100%" stop-color="#17100e"/>
+              </linearGradient>
+              <linearGradient id="hairSheen" x1="0" y1="0" x2="1" y2="0.2">
+                <stop offset="0%" stop-color="#7c6055" stop-opacity="0"/>
+                <stop offset="30%" stop-color="#8c6d60" stop-opacity="0.42"/>
+                <stop offset="50%" stop-color="#a88878" stop-opacity="0.52"/>
+                <stop offset="70%" stop-color="#8c6d60" stop-opacity="0.38"/>
+                <stop offset="100%" stop-color="#7c6055" stop-opacity="0"/>
+              </linearGradient>
+              <!-- Eye Iris -->
+              <linearGradient id="irisGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+                <stop offset="0%" stop-color="#231410"/>
+                <stop offset="45%" stop-color="#4e3025"/>
+                <stop offset="85%" stop-color="#7a4e3b"/>
+                <stop offset="100%" stop-color="#9e6d53"/>
+              </linearGradient>
+              <!-- Uniform Gradients -->
+              <linearGradient id="blouseWhite" x1="0.5" y1="0" x2="0.5" y2="1">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="68%" stop-color="#f2f4fa"/>
+                <stop offset="100%" stop-color="#dde2f0"/>
+              </linearGradient>
+              <linearGradient id="sleeveShade" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#f9fafe"/>
+                <stop offset="100%" stop-color="#d5dceb"/>
+              </linearGradient>
+              <linearGradient id="navyCollar" x1="0.5" y1="0" x2="0.5" y2="1">
+                <stop offset="0%" stop-color="#2a3552"/>
+                <stop offset="100%" stop-color="#192136"/>
+              </linearGradient>
+              <linearGradient id="ribbonBurgundy" x1="0.2" y1="0" x2="0.8" y2="1">
+                <stop offset="0%" stop-color="#912a3d"/>
+                <stop offset="55%" stop-color="#721d2d"/>
+                <stop offset="100%" stop-color="#4e111d"/>
+              </linearGradient>
+              <linearGradient id="skirtNavy" x1="0.5" y1="0" x2="0.5" y2="1">
+                <stop offset="0%" stop-color="#27324d"/>
+                <stop offset="50%" stop-color="#1c253b"/>
+                <stop offset="100%" stop-color="#141a2b"/>
+              </linearGradient>
+              <linearGradient id="silverPin" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="50%" stop-color="#c9d5e8"/>
+                <stop offset="100%" stop-color="#7e8ea8"/>
+              </linearGradient>
+              <filter id="softBlur" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="2.2"/>
+              </filter>
+            </defs>
+
+            <!-- 1. BACK HAIR (Long straight dark brown flowing down past shoulders) -->
+            <g id="hair-back-sway">
+              <path d="M148 112 C136 168 134 252 126 322 C139 332 152 336 162 325 L258 325 C268 336 281 332 294 322 C286 252 284 168 272 112 Z" fill="url(#hairBack)"/>
+              <path d="M136 220 C131 268 124 304 120 330 C130 326 140 315 144 295 Z" fill="#1d1412"/>
+              <path d="M284 220 C289 268 296 304 300 330 C290 326 280 315 276 295 Z" fill="#1d1412"/>
+            </g>
+
+            <!-- 2. UPPER THIGHS (Below pleated skirt) -->
+            <g id="legs">
+              <path d="M150 585 L154 640 L204 640 L206 588 Z" fill="url(#skinArm)"/>
+              <path d="M214 588 L216 640 L266 640 L270 585 Z" fill="url(#skinArm)"/>
+              <path d="M150 585 L270 585 L268 606 Q210 612 152 606 Z" fill="#c99a85" opacity="0.34"/>
+            </g>
+
+            <!-- 3. DARK NAVY PLEATED SKIRT -->
+            <g id="skirt">
+              <path d="M152 436 L268 436 C286 484 298 542 308 598 C275 612 242 616 210 616 C178 616 145 612 112 598 C122 542 134 484 152 436 Z" fill="url(#skirtNavy)" stroke="#111624" stroke-width="1.6"/>
+              <!-- Skirt pleats -->
+              <g stroke="#0e1320" stroke-width="1.4" opacity="0.72">
+                <path d="M164 438 L138 604"/>
+                <path d="M180 438 L164 611"/>
+                <path d="M196 438 L189 615"/>
+                <path d="M210 438 L210 616"/>
+                <path d="M224 438 L231 615"/>
+                <path d="M240 438 L256 611"/>
+                <path d="M256 438 L282 604"/>
+              </g>
+              <g fill="#344266" opacity="0.28">
+                <polygon points="164,438 176,438 158,608 140,604"/>
+                <polygon points="196,438 208,438 208,615 190,614"/>
+                <polygon points="224,438 236,438 252,611 232,614"/>
+                <polygon points="256,438 266,438 296,600 282,604"/>
+              </g>
+              <!-- Skirt waist shadow under blouse -->
+              <path d="M150 436 Q210 448 270 436 L274 454 Q210 464 146 454 Z" fill="#0d121f" opacity="0.45"/>
+            </g>
+
+            <!-- 4. SHORT-SLEEVE WHITE SUMMER SAILOR BLOUSE -->
+            <g id="blouse">
+              <!-- Back cuff shade -->
+              <path d="M102 356 L146 370 L152 344 L112 332 Z" fill="#bec7dc"/>
+              <path d="M318 356 L274 370 L268 344 L308 332 Z" fill="#bec7dc"/>
+              <!-- Left & Right Sleeves -->
+              <path d="M148 232 C125 244 114 276 96 350 L146 362 L156 296 Z" fill="url(#sleeveShade)" stroke="#8892ab" stroke-width="1.3"/>
+              <path d="M272 232 C295 244 306 276 324 350 L274 362 L264 296 Z" fill="url(#sleeveShade)" stroke="#8892ab" stroke-width="1.3"/>
+              <!-- Torso White Blouse -->
+              <path d="M148 232 L272 232 L278 308 L272 440 Q210 452 148 440 L142 308 Z" fill="url(#blouseWhite)" stroke="#8892ab" stroke-width="1.4"/>
+              <!-- Painterly cloth folds -->
+              <path d="M158 310 Q176 360 164 432" stroke="#cfd6e8" stroke-width="5" fill="none" stroke-linecap="round" opacity="0.65"/>
+              <path d="M262 310 Q244 360 256 432" stroke="#cfd6e8" stroke-width="5" fill="none" stroke-linecap="round" opacity="0.65"/>
+              <path d="M188 348 Q210 385 232 348" fill="#d9dfee" opacity="0.36"/>
+              <!-- Chest pocket on her left -->
+              <path d="M242 306 L272 306 L270 338 L244 338 Z" fill="none" stroke="#b6bfd6" stroke-width="1.2"/>
+              <line x1="242" y1="312" x2="272" y2="312" stroke="#b6bfd6" stroke-width="1"/>
+            </g>
+
+            <!-- 5. NECK & COLLARBONE -->
+            <g id="neck">
+              <path d="M188 188 L188 228 C188 242 174 248 164 252 L210 278 L256 252 C246 248 232 242 232 228 L232 188 Z" fill="url(#skinNeck)"/>
+              <!-- Soft chin cast shadow -->
+              <path d="M188 194 Q210 218 232 194 L232 214 Q210 232 188 214 Z" fill="#c7927c" opacity="0.45"/>
+              <!-- Delicate collarbone accents -->
+              <path d="M182 248 Q197 254 206 250" stroke="#d49e88" stroke-width="1.5" fill="none" stroke-linecap="round" opacity="0.7"/>
+              <path d="M238 248 Q223 254 214 250" stroke="#d49e88" stroke-width="1.5" fill="none" stroke-linecap="round" opacity="0.7"/>
+            </g>
+
+            <!-- 6. NAVY SAILOR COLLAR & TWO WHITE STRIPES -->
+            <g id="sailor-collar">
+              <!-- Inner white chest insert -->
+              <path d="M182 252 Q210 258 238 252 L226 304 L194 304 Z" fill="#f7f8fc" stroke="#d0d7e8" stroke-width="1"/>
+              <!-- Sailor Collar V -->
+              <path d="M168 224 C154 228 140 232 132 239 C152 268 178 294 210 314 C242 294 268 268 288 239 C280 232 266 228 252 224 C246 244 232 276 210 296 C188 276 174 244 168 224 Z" fill="url(#navyCollar)" stroke="#111726" stroke-width="1.4"/>
+              <!-- Two parallel white sailor stripes -->
+              <path d="M141 241 C160 266 184 289 210 307 C236 289 260 266 279 241" fill="none" stroke="#eef2fb" stroke-width="2.2"/>
+              <path d="M147 236 C165 260 187 281 210 299 C233 281 255 260 273 236" fill="none" stroke="#eef2fb" stroke-width="2.0" opacity="0.92"/>
+            </g>
+
+            <!-- 7. BURGUNDY RIBBON TIE -->
+            <g id="ribbon-sway">
+              <!-- Soft shadow under ribbon -->
+              <path d="M204 306 L178 368 L194 364 L210 320 L226 364 L242 368 L216 306 Z" fill="#182034" opacity="0.18"/>
+              <!-- Left & Right Ribbon Tails -->
+              <path d="M204 304 C188 318 176 340 177 368 C191 360 202 344 209 318 Z" fill="url(#ribbonBurgundy)" stroke="#400d17" stroke-width="1.2"/>
+              <path d="M216 304 C232 318 244 340 243 368 C229 360 218 344 211 318 Z" fill="url(#ribbonBurgundy)" stroke="#400d17" stroke-width="1.2"/>
+              <!-- Left & Right Upper Wings -->
+              <path d="M203 298 C184 288 168 278 163 272 C173 292 186 304 203 306 Z" fill="url(#ribbonBurgundy)" stroke="#400d17" stroke-width="1.2"/>
+              <path d="M217 298 C236 288 252 278 257 272 C247 292 234 304 217 306 Z" fill="url(#ribbonBurgundy)" stroke="#400d17" stroke-width="1.2"/>
+              <!-- Ribbon Center Knot -->
+              <rect x="202" y="294" width="16" height="16" rx="5" fill="#822234" stroke="#400d17" stroke-width="1.3"/>
+              <path d="M205 299 Q210 302 215 299" stroke="#b54b5f" stroke-width="1.2" fill="none" opacity="0.7"/>
+            </g>
+
+            <!-- 8. ARMS & SIGNATURE CLASPED HANDS IN FRONT OF SKIRT -->
+            <g id="arms-hands">
+              <!-- Left Arm (Viewer Left) -->
+              <path d="M116 355 C115 398 118 432 132 468 C146 502 162 526 178 548 L196 534 C178 506 164 476 154 440 C148 414 148 386 148 360 Z" fill="url(#skinArm)" stroke="#c7957e" stroke-width="1.2"/>
+              <!-- Right Arm (Viewer Right) -->
+              <path d="M304 355 C305 398 302 432 288 468 C274 502 258 526 242 548 L224 534 C242 506 256 476 266 440 C272 414 272 386 272 360 Z" fill="url(#skinArm)" stroke="#c7957e" stroke-width="1.2"/>
+              <!-- Sleeve cast shadows on upper arms -->
+              <path d="M116 355 L148 360 L148 372 L116 368 Z" fill="#c7937d" opacity="0.38"/>
+              <path d="M304 355 L272 360 L272 372 L304 368 Z" fill="#c7937d" opacity="0.38"/>
+              <!-- Clasped Hands (overlapping neatly at center) -->
+              <!-- Back Hand (her left / viewer right) -->
+              <path d="M226 532 C238 536 244 548 238 564 C232 577 216 588 202 586 C192 584 190 572 198 558 C206 544 216 532 226 532 Z" fill="#f3d2bf" stroke="#be8b75" stroke-width="1.2"/>
+              <!-- Front Hand (her right / viewer left resting gently over) -->
+              <path d="M192 530 C205 533 218 543 226 556 C231 566 226 579 214 584 C202 588 186 582 178 570 C172 560 174 542 184 532 Z" fill="#fbe4d7" stroke="#be8b75" stroke-width="1.2"/>
+              <!-- Subtle finger contours -->
+              <g stroke="#c7957e" stroke-width="1.1" fill="none" stroke-linecap="round">
+                <path d="M204 546 C213 552 218 562 216 572"/>
+                <path d="M196 552 C205 560 209 569 206 578"/>
+                <path d="M188 560 C196 567 199 575 196 581"/>
+                <path d="M224 550 C220 558 214 565 208 571"/>
+              </g>
+            </g>
+
+            <!-- 9. HEAD & SEMI-REALISTIC FACE BASE -->
+            <g id="head">
+              <!-- Ears peeking subtly -->
+              <path d="M161 134 C155 136 155 154 162 158" fill="#f2d2c0" stroke="#c7957e" stroke-width="1.1"/>
+              <path d="M259 134 C265 136 265 154 258 158" fill="#f2d2c0" stroke="#c7957e" stroke-width="1.1"/>
+              <!-- Face Contour (soft oval & delicate chin) -->
+              <path d="M162 106 C160 144 164 172 179 190 C190 202 201 208 210 208 C219 208 230 202 241 190 C256 172 260 144 258 106 C256 76 236 62 210 62 C184 62 164 76 162 106 Z" fill="url(#skinFace)" stroke="#c7957e" stroke-width="1.15"/>
+              <!-- Subtle nose bridge & tip painterly shading -->
+              <path d="M208 143 C207 154 206 160 209 163 C211 164 213 163 214 161" fill="none" stroke="#d49e88" stroke-width="1.35" stroke-linecap="round" opacity="0.8"/>
+              <ellipse cx="210" cy="162" rx="4.5" ry="2.2" fill="#e5b49e" opacity="0.38" filter="url(#softBlur)"/>
+              <!-- Soft chin highlight -->
+              <ellipse cx="210" cy="197" rx="7" ry="3.2" fill="#ffffff" opacity="0.32" filter="url(#softBlur)"/>
+
+              <!-- ===== 6 CROSSFADING EXPRESSIONS ===== -->
+
+              <!-- [1] NEUTRAL -->
+              <g class="expr-layer active" data-expr="neutral">
+                <ellipse cx="182" cy="158" rx="18" ry="10" fill="url(#cheekSoft)"/>
+                <ellipse cx="238" cy="158" rx="18" ry="10" fill="url(#cheekSoft)"/>
+                <!-- Eyes -->
+                <g>
+                  <!-- Left Eye -->
+                  <path d="M174 139 Q187 131 199 138 Q198 148 186 148 Q176 147 174 139 Z" fill="#ffffff"/>
+                  <ellipse cx="187" cy="140.5" rx="7.6" ry="7.6" fill="url(#irisGrad)"/>
+                  <circle cx="187" cy="140.5" r="3.4" fill="#180d0a"/>
+                  <circle cx="184.2" cy="137.4" r="2.1" fill="#ffffff"/>
+                  <circle cx="190.4" cy="143.6" r="1.1" fill="#ffffff" opacity="0.85"/>
+                  <path d="M172 139 Q186 129.5 200 137.5" fill="none" stroke="#241612" stroke-width="2.7" stroke-linecap="round"/>
+                  <path d="M176 132.5 Q186 128 197 132" fill="none" stroke="#b5836e" stroke-width="0.9" opacity="0.7"/>
+                  <path d="M176 147 Q187 149.2 197 146.5" fill="none" stroke="#855a4a" stroke-width="1.05" opacity="0.65"/>
+                  <!-- Right Eye -->
+                  <path d="M246 139 Q233 131 221 138 Q222 148 234 148 Q244 147 246 139 Z" fill="#ffffff"/>
+                  <ellipse cx="233" cy="140.5" rx="7.6" ry="7.6" fill="url(#irisGrad)"/>
+                  <circle cx="233" cy="140.5" r="3.4" fill="#180d0a"/>
+                  <circle cx="230.2" cy="137.4" r="2.1" fill="#ffffff"/>
+                  <circle cx="236.4" cy="143.6" r="1.1" fill="#ffffff" opacity="0.85"/>
+                  <path d="M248 139 Q234 129.5 220 137.5" fill="none" stroke="#241612" stroke-width="2.7" stroke-linecap="round"/>
+                  <path d="M244 132.5 Q234 128 223 132" fill="none" stroke="#b5836e" stroke-width="0.9" opacity="0.7"/>
+                  <path d="M244 147 Q233 149.2 223 146.5" fill="none" stroke="#855a4a" stroke-width="1.05" opacity="0.65"/>
+                </g>
+                <!-- Eyebrows -->
+                <path d="M173 125 Q186 121 200 124.5" fill="none" stroke="#3b2922" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M247 125 Q234 121 220 124.5" fill="none" stroke="#3b2922" stroke-width="2.2" stroke-linecap="round"/>
+                <!-- Natural Gentle Lips -->
+                <path d="M199 179 Q210 183.5 221 179" fill="none" stroke="#b86b64" stroke-width="1.9" stroke-linecap="round"/>
+                <path d="M203 183 Q210 185.5 217 183" fill="none" stroke="#e2a59b" stroke-width="1.6" stroke-linecap="round" opacity="0.65"/>
+              </g>
+
+              <!-- [2] HAPPY -->
+              <g class="expr-layer" data-expr="happy">
+                <ellipse cx="182" cy="157" rx="20" ry="11" fill="url(#cheekSoft)"/>
+                <ellipse cx="238" cy="157" rx="20" ry="11" fill="url(#cheekSoft)"/>
+                <!-- Warm Smiling Eyes -->
+                <g>
+                  <path d="M174 139 Q187 130 199 138 Q197 145.5 186 144.5 Q176 145 174 139 Z" fill="#ffffff"/>
+                  <ellipse cx="187" cy="139.5" rx="7.6" ry="6.8" fill="url(#irisGrad)"/>
+                  <circle cx="187" cy="139.5" r="3.2" fill="#180d0a"/>
+                  <circle cx="184" cy="136.5" r="2.3" fill="#ffffff"/>
+                  <circle cx="190.5" cy="142.2" r="1.3" fill="#ffffff"/>
+                  <path d="M172 139 Q186 128.5 200 137.5" fill="none" stroke="#241612" stroke-width="2.7" stroke-linecap="round"/>
+                  <path d="M175 145 Q187 142.5 198 145" fill="none" stroke="#9e6d5b" stroke-width="1.2" opacity="0.72"/>
+
+                  <path d="M246 139 Q233 130 221 138 Q223 145.5 234 144.5 Q244 145 246 139 Z" fill="#ffffff"/>
+                  <ellipse cx="233" cy="139.5" rx="7.6" ry="6.8" fill="url(#irisGrad)"/>
+                  <circle cx="233" cy="139.5" r="3.2" fill="#180d0a"/>
+                  <circle cx="230" cy="136.5" r="2.3" fill="#ffffff"/>
+                  <circle cx="236.5" cy="142.2" r="1.3" fill="#ffffff"/>
+                  <path d="M248 139 Q234 128.5 220 137.5" fill="none" stroke="#241612" stroke-width="2.7" stroke-linecap="round"/>
+                  <path d="M245 145 Q233 142.5 222 145" fill="none" stroke="#9e6d5b" stroke-width="1.2" opacity="0.72"/>
+                </g>
+                <!-- Gently Arched Eyebrows -->
+                <path d="M173 123 Q186 118 200 122" fill="none" stroke="#3b2922" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M247 123 Q234 118 220 122" fill="none" stroke="#3b2922" stroke-width="2.2" stroke-linecap="round"/>
+                <!-- Bright Open Smile -->
+                <path d="M196 177 Q210 180.5 224 177 C222 188 216 191 210 191 C204 191 198 188 196 177 Z" fill="#d97a7e" stroke="#a65258" stroke-width="1.4"/>
+                <path d="M199 178.5 Q210 181 221 178.5 L219 182 Q210 183 201 182 Z" fill="#ffffff" opacity="0.92"/>
+              </g>
+
+              <!-- [3] ANGRY (Matched to Generated Angry Pout Look) -->
+              <g class="expr-layer" data-expr="angry">
+                <ellipse cx="182" cy="157" rx="20" ry="10.5" fill="url(#cheekDeep)" opacity="0.72"/>
+                <ellipse cx="238" cy="157" rx="20" ry="10.5" fill="url(#cheekDeep)" opacity="0.72"/>
+                <!-- Focused Glaring Eyes -->
+                <g>
+                  <path d="M174 139 Q187 134 199 139 Q198 148 186 148 Q176 147 174 139 Z" fill="#ffffff"/>
+                  <ellipse cx="187" cy="141" rx="7.2" ry="7.2" fill="url(#irisGrad)"/>
+                  <circle cx="187" cy="141" r="3.2" fill="#160b08"/>
+                  <circle cx="184.5" cy="138" r="1.8" fill="#ffffff"/>
+                  <path d="M172 138.5 Q186 132.5 200 139.5" fill="none" stroke="#241612" stroke-width="2.9" stroke-linecap="round"/>
+
+                  <path d="M246 139 Q233 134 221 139 Q222 148 234 148 Q244 147 246 139 Z" fill="#ffffff"/>
+                  <ellipse cx="233" cy="141" rx="7.2" ry="7.2" fill="url(#irisGrad)"/>
+                  <circle cx="233" cy="141" r="3.2" fill="#160b08"/>
+                  <circle cx="230.5" cy="138" r="1.8" fill="#ffffff"/>
+                  <path d="M248 138.5 Q234 132.5 220 139.5" fill="none" stroke="#241612" stroke-width="2.9" stroke-linecap="round"/>
+                </g>
+                <!-- Knitted Furrowed Eyebrows -->
+                <path d="M173 123 L201 130.5" fill="none" stroke="#36241e" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M247 123 L219 130.5" fill="none" stroke="#36241e" stroke-width="2.5" stroke-linecap="round"/>
+                <!-- Tight Pouty Frown -->
+                <path d="M201 182 Q210 177.5 219 182" fill="none" stroke="#ad5d57" stroke-width="2.1" stroke-linecap="round"/>
+                <path d="M206 185 Q210 186.5 214 185" fill="none" stroke="#d8978a" stroke-width="1.3" stroke-linecap="round"/>
+              </g>
+
+              <!-- [4] SAD -->
+              <g class="expr-layer" data-expr="sad">
+                <ellipse cx="182" cy="159" rx="16" ry="9" fill="url(#cheekSoft)" opacity="0.45"/>
+                <ellipse cx="238" cy="159" rx="16" ry="9" fill="url(#cheekSoft)" opacity="0.45"/>
+                <!-- Downcast Glistening Eyes -->
+                <g>
+                  <path d="M174 141 Q187 134 199 139.5 Q198 149 186 149 Q176 148 174 141 Z" fill="#ffffff"/>
+                  <ellipse cx="187" cy="142.2" rx="7.5" ry="7.3" fill="url(#irisGrad)"/>
+                  <circle cx="187" cy="142.5" r="3.4" fill="#180d0a"/>
+                  <circle cx="184.5" cy="139" r="2.0" fill="#ffffff"/>
+                  <ellipse cx="187" cy="147.2" rx="5.8" ry="1.6" fill="#d9f0ff" opacity="0.88"/>
+                  <path d="M172 141.5 Q186 132.5 200 139" fill="none" stroke="#241612" stroke-width="2.5" stroke-linecap="round"/>
+
+                  <path d="M246 141 Q233 134 221 139.5 Q222 149 234 149 Q244 148 246 141 Z" fill="#ffffff"/>
+                  <ellipse cx="233" cy="142.2" rx="7.5" ry="7.3" fill="url(#irisGrad)"/>
+                  <circle cx="233" cy="142.5" r="3.4" fill="#180d0a"/>
+                  <circle cx="230.5" cy="139" r="2.0" fill="#ffffff"/>
+                  <ellipse cx="233" cy="147.2" rx="5.8" ry="1.6" fill="#d9f0ff" opacity="0.88"/>
+                  <path d="M248 141.5 Q234 132.5 220 139" fill="none" stroke="#241612" stroke-width="2.5" stroke-linecap="round"/>
+                </g>
+                <!-- Softly Upturned Worried Eyebrows -->
+                <path d="M173 128 Q187 125 200 120" fill="none" stroke="#3b2922" stroke-width="2.1" stroke-linecap="round"/>
+                <path d="M247 128 Q233 125 220 120" fill="none" stroke="#3b2922" stroke-width="2.1" stroke-linecap="round"/>
+                <!-- Wistful Downturned Lips -->
+                <path d="M201 183 Q210 178.5 219 183 Q210 185 201 183 Z" fill="#d18480" stroke="#a65c58" stroke-width="1.2"/>
+              </g>
+
+              <!-- [5] BLUSH (Shy / Tere) -->
+              <g class="expr-layer" data-expr="blush">
+                <ellipse cx="182" cy="157" rx="24" ry="12.5" fill="url(#cheekDeep)"/>
+                <ellipse cx="238" cy="157" rx="24" ry="12.5" fill="url(#cheekDeep)"/>
+                <ellipse cx="210" cy="156" rx="16" ry="7" fill="url(#cheekSoft)" opacity="0.65"/>
+                <!-- Shy Shimmering Eyes slightly glancing aside -->
+                <g>
+                  <path d="M174 139.5 Q187 132 199 138.5 Q198 148 186 148 Q176 147 174 139.5 Z" fill="#ffffff"/>
+                  <ellipse cx="189.2" cy="140.8" rx="7.6" ry="7.4" fill="url(#irisGrad)"/>
+                  <circle cx="189.2" cy="140.8" r="3.4" fill="#180d0a"/>
+                  <circle cx="186.2" cy="137.4" r="2.3" fill="#ffffff"/>
+                  <circle cx="192.2" cy="143.6" r="1.2" fill="#ffffff"/>
+                  <path d="M172 139.5 Q186 130.5 200 138" fill="none" stroke="#241612" stroke-width="2.7" stroke-linecap="round"/>
+
+                  <path d="M246 139.5 Q233 132 221 138.5 Q222 148 234 148 Q244 147 246 139.5 Z" fill="#ffffff"/>
+                  <ellipse cx="235.2" cy="140.8" rx="7.6" ry="7.4" fill="url(#irisGrad)"/>
+                  <circle cx="235.2" cy="140.8" r="3.4" fill="#180d0a"/>
+                  <circle cx="232.2" cy="137.4" r="2.3" fill="#ffffff"/>
+                  <circle cx="238.2" cy="143.6" r="1.2" fill="#ffffff"/>
+                  <path d="M248 139.5 Q234 130.5 220 138" fill="none" stroke="#241612" stroke-width="2.7" stroke-linecap="round"/>
+                </g>
+                <!-- Hesitant Shy Eyebrows -->
+                <path d="M173 126 Q187 123 200 121.5" fill="none" stroke="#3b2922" stroke-width="2.1" stroke-linecap="round"/>
+                <path d="M247 126 Q233 123 220 121.5" fill="none" stroke="#3b2922" stroke-width="2.1" stroke-linecap="round"/>
+                <!-- Small Flustered Lips -->
+                <path d="M202 180 Q206 182.5 210 180.5 Q214 182.5 218 180" fill="none" stroke="#b86666" stroke-width="1.9" stroke-linecap="round"/>
+              </g>
+
+              <!-- [6] SURPRISED -->
+              <g class="expr-layer" data-expr="surprised">
+                <ellipse cx="182" cy="158" rx="18" ry="10" fill="url(#cheekSoft)"/>
+                <ellipse cx="238" cy="158" rx="18" ry="10" fill="url(#cheekSoft)"/>
+                <!-- Wide Open Eyes -->
+                <g>
+                  <path d="M173 139 Q187 128 200 138 Q199 150 186 150 Q175 149 173 139 Z" fill="#ffffff"/>
+                  <ellipse cx="187" cy="139.8" rx="7.0" ry="7.4" fill="url(#irisGrad)"/>
+                  <circle cx="187" cy="139.8" r="2.8" fill="#180d0a"/>
+                  <circle cx="184.5" cy="136.6" r="2.2" fill="#ffffff"/>
+                  <path d="M171.5 138.5 Q186.5 126.5 201 137.5" fill="none" stroke="#241612" stroke-width="2.7" stroke-linecap="round"/>
+
+                  <path d="M247 139 Q233 128 220 138 Q221 150 234 150 Q245 149 247 139 Z" fill="#ffffff"/>
+                  <ellipse cx="233" cy="139.8" rx="7.0" ry="7.4" fill="url(#irisGrad)"/>
+                  <circle cx="233" cy="139.8" r="2.8" fill="#180d0a"/>
+                  <circle cx="230.5" cy="136.6" r="2.2" fill="#ffffff"/>
+                  <path d="M248.5 138.5 Q233.5 126.5 219 137.5" fill="none" stroke="#241612" stroke-width="2.7" stroke-linecap="round"/>
+                </g>
+                <!-- Raised Surprised Eyebrows -->
+                <path d="M173 120 Q186 114 200 118.5" fill="none" stroke="#3b2922" stroke-width="2.1" stroke-linecap="round"/>
+                <path d="M247 120 Q234 114 220 118.5" fill="none" stroke="#3b2922" stroke-width="2.1" stroke-linecap="round"/>
+                <!-- Small Rounded O Mouth -->
+                <ellipse cx="210" cy="182" rx="5.2" ry="6.2" fill="#d97b7f" stroke="#a65258" stroke-width="1.4"/>
+              </g>
+
+              <!-- BLINK OVERLAY -->
+              <g id="blink-group">
+                <rect x="171" y="131" width="31" height="19" rx="7" fill="url(#skinFace)"/>
+                <rect x="218" y="131" width="31" height="19" rx="7" fill="url(#skinFace)"/>
+                <path d="M173 142 Q187 146 200 141.5" fill="none" stroke="#241612" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M247 142 Q233 146 220 141.5" fill="none" stroke="#241612" stroke-width="2.5" stroke-linecap="round"/>
+              </g>
+
+              <!-- LIP-SYNC TALKING OVERLAY -->
+              <g id="lipsync-group">
+                <ellipse cx="210" cy="182" rx="9" ry="5" fill="#f7ddd0"/>
+                <ellipse cx="210" cy="181.5" rx="6.8" ry="4.4" fill="#d47276" stroke="#a35156" stroke-width="1.2"/>
+                <path d="M205 179.5 Q210 181 215 179.5" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>
+              </g>
+            </g>
+
+            <!-- 10. FRONT HAIR, WISPY BANGS, SIDE LOCKS & SILVER CRESCENT HAIRPIN -->
+            <g id="hair-front-sway">
+              <!-- Forehead hair cast shadow -->
+              <path d="M164 115 Q210 132 256 115 L256 126 Q210 140 164 126 Z" fill="#b8846e" opacity="0.22" filter="url(#softBlur)"/>
+              <!-- Crown & Top Hair Volume -->
+              <path d="M148 122 C148 76 174 48 210 48 C246 48 272 76 272 122 C266 96 244 76 210 76 C176 76 154 96 148 122 Z" fill="url(#hairMain)"/>
+              <!-- Center-Parted Wispy See-Through Bangs -->
+              <path d="M164 84 C162 104 164 124 170 132 C172 118 175 104 180 94 C178 112 180 126 186 135 C189 120 192 104 198 92 C198 110 201 124 206 132 C209 116 211 100 212 88 C215 104 218 120 222 133 C227 120 229 104 230 92 C236 106 239 122 243 134 C247 118 249 102 249 88 C254 102 256 118 256 132 C262 118 263 98 258 82 C246 66 230 58 210 58 C190 58 174 66 164 84 Z" fill="url(#hairMain)"/>
+              <!-- Glossy Painterly Hair Highlight Ring -->
+              <path d="M162 96 Q210 80 258 96 Q210 92 162 96 Z" fill="url(#hairSheen)"/>
+              <!-- Left Face-Framing Long Straight Hair (falling over navy collar onto chest) -->
+              <path d="M150 96 C140 148 136 226 140 288 C144 316 154 334 166 348 C160 326 158 302 160 278 C166 298 174 316 184 328 C176 296 172 252 170 208 C166 176 163 142 166 106 Z" fill="url(#hairMain)" stroke="#160f0d" stroke-width="1"/>
+              <!-- Right Face-Framing Long Straight Hair (falling over navy collar onto chest) -->
+              <path d="M270 96 C280 148 284 226 280 288 C276 316 266 334 254 348 C260 326 262 302 260 278 C254 298 246 316 236 328 C244 296 248 252 250 208 C254 176 257 142 254 106 Z" fill="url(#hairMain)" stroke="#160f0d" stroke-width="1"/>
+              <!-- Subtle vertical hair strand highlights -->
+              <g stroke="#5e463d" stroke-width="1.2" opacity="0.45" fill="none">
+                <path d="M154 146 C150 204 152 268 156 316"/>
+                <path d="M266 146 C270 204 268 268 264 316"/>
+                <path d="M188 76 C186 98 184 114 184 126"/>
+                <path d="M232 76 C234 98 236 114 236 126"/>
+              </g>
+              <!-- Signature Silver Crescent Moon Hairpin (Her Left Side / Viewer Right) -->
+              <g transform="translate(248, 114) rotate(12)">
+                <path d="M2 -9 C10 -8 14 0 11 7 C8 13 0 14 -6 10 C1 10 6 6 7 0 C7 -5 5 -8 2 -9 Z" fill="url(#silverPin)" stroke="#5c6b82" stroke-width="1"/>
+                <circle cx="8" cy="-1" r="1.4" fill="#ffffff"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== TOP HUD ===== -->
+  <div id="hud-top">
+    <div class="hud-pill">
+      <strong id="hud-chapter">PROLOGUE</strong>
+      <span id="hud-location">放課後の教室</span>
+    </div>
+    <div class="hud-pill hud-stats">
+      <span class="heart-meter">♥ <span id="hud-affection">20</span></span>
+      <span id="hud-mode-badge"></span>
+    </div>
+  </div>
+
+  <!-- ===== CHOICES OVERLAY ===== -->
+  <div id="choices-overlay"></div>
+
+  <!-- ===== WIDE DIALOGUE BOX ===== -->
+  <div id="dialogue-wrap">
+    <div id="dialogue-box" role="button" tabindex="0" aria-label="会話ウィンドウ">
+      <div id="dialogue-header">
+        <div id="speaker-badge"><span id="speaker-dot"></span><span id="speaker-name">天宮 栞</span></div>
+        <div class="ctrl-bar" id="ctrl-bar">
+          <button class="ctrl-btn" id="btn-auto" type="button">AUTO</button>
+          <button class="ctrl-btn" id="btn-skip" type="button">SKIP</button>
+          <button class="ctrl-btn" id="btn-log" type="button">LOG</button>
+          <button class="ctrl-btn desktop-only" id="btn-qsave" type="button">Q.SAVE</button>
+          <button class="ctrl-btn desktop-only" id="btn-qload" type="button">Q.LOAD</button>
+          <button class="ctrl-btn desktop-only" id="btn-save" type="button">SAVE</button>
+          <button class="ctrl-btn desktop-only" id="btn-load" type="button">LOAD</button>
+          <button class="ctrl-btn desktop-only" id="btn-hide" type="button">HIDE</button>
+          <button class="ctrl-btn desktop-only" id="btn-config" type="button">設定</button>
+          <button class="ctrl-btn" id="btn-menu" type="button">MENU</button>
+        </div>
+      </div>
+      <div id="dialogue-body">
+        <p id="dialogue-text"></p><span id="next-caret">▼</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="ui-hidden-hint">画面をタップしてUIを再表示</div>
+  <div id="screen-flash"></div>
+  <div id="toast"></div>
+
+  <!-- ===== TITLE SCREEN ===== -->
+  <div id="title-screen">
+    <div class="title-brand">
+      <div class="title-tag">VISUAL NOVEL / 8 ENDINGS</div>
+      <h1 class="title-main">星影のラブレター</h1>
+      <p class="title-sub">〜夏が終わる、その前に〜</p>
+    </div>
+    <div class="title-menu">
+      <button class="menu-btn primary" id="title-new" type="button">はじめから <span class="small">NEW GAME</span></button>
+      <button class="menu-btn" id="title-continue" type="button">つづきから <span class="small">LOAD</span></button>
+      <button class="menu-btn" id="title-gallery" type="button">ギャラリー＆全8END <span class="small">GALLERY</span></button>
+      <button class="menu-btn" id="title-settings" type="button">環境設定 <span class="small">SETTINGS</span></button>
+    </div>
+  </div>
+
+  <!-- ===== ENDING SCREEN ===== -->
+  <div id="ending-overlay">
+    <div id="ending-badge">TRUE END</div>
+    <h2 id="ending-title">夏が終わる、その前に</h2>
+    <p id="ending-subtitle"></p>
+    <div class="pill-group">
+      <button class="menu-btn primary" id="ending-to-title" type="button" style="min-width:190px;justify-content:center;">タイトルへ戻る</button>
+      <button class="menu-btn" id="ending-to-gallery" type="button" style="min-width:190px;justify-content:center;">エンディング一覧</button>
+    </div>
+  </div>
+
+  <!-- ===== MOBILE QUICK MENU SHEET ===== -->
+  <div id="quick-sheet">
+    <div class="sheet-panel">
+      <button class="sheet-btn" data-action="qsave" type="button">クイックセーブ</button>
+      <button class="sheet-btn" data-action="qload" type="button">クイックロード</button>
+      <button class="sheet-btn" data-action="save" type="button">セーブ</button>
+      <button class="sheet-btn" data-action="load" type="button">ロード</button>
+      <button class="sheet-btn" data-action="hide" type="button">UI非表示</button>
+      <button class="sheet-btn" data-action="config" type="button">環境設定</button>
+      <button class="sheet-btn" data-action="gallery" type="button">ギャラリー</button>
+      <button class="sheet-btn" data-action="title" type="button">タイトルへ</button>
+      <button class="sheet-btn span2" data-action="close" type="button">閉じる</button>
+    </div>
+  </div>
+
+  <!-- ===== GENERAL MODAL ===== -->
+  <div class="modal-backdrop" id="modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title">メニュー</h2>
+        <button class="close-btn" id="modal-close" type="button" aria-label="閉じる">×</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ===== SAFE STORAGE ===== */
+  const STORAGE_PREFIX = 'hoshikage_v3_';
+  const store = {
+    get(k, fallback = null) {
+      try {
+        const raw = localStorage.getItem(STORAGE_PREFIX + k);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch { return fallback; }
+    },
+    set(k, val) {
+      try { localStorage.setItem(STORAGE_PREFIX + k, JSON.stringify(val)); } catch {}
+    }
+  };
+
+  /* ===== SCENE METADATA ===== */
+  const SCENES = {
+    classroom: { name: '放課後の教室', particle: 'dust', bgm: 'daily' },
+    rooftop: { name: '夕焼けの屋上', particle: 'petals', bgm: 'sunset' },
+    observatory: { name: '星降る展望台', particle: 'stars', bgm: 'starlight' },
+    festival: { name: '夏祭りの境内', particle: 'fireflies', bgm: 'festival' },
+    entrance_rain: { name: '雨の昇降口', particle: 'rain', bgm: 'emotional' },
+    riverside: { name: '黄昏の河川敷', particle: 'petals', bgm: 'sunset' }
+  };
+
+  /* ===== ALL 8 ENDINGS ===== */
+  const ENDINGS = [
+    {
+      id: 'secret_true',
+      tier: 'SECRET TRUE END',
+      title: '星影の向こう、永遠の約束',
+      subtitle: 'すべての記憶と秘密を分け合ったふたり。三日月のヘアピンの下に光る涙は、もう寂しさではなく未来への約束だった。',
+      hint: '好感度85以上・信頼度30以上・勇気25以上、かつ「屋上の約束」「星空の秘密」両フラグ達成',
+      scene: 'observatory',
+      expr: 'happy',
+      lines: [
+        { speaker: '天宮 栞', expr: 'blush', motion: 'shy', text: '「……ねえ、{name}。あのとき屋上で交わした約束も、星の下で打ち明けた本音も、全部つながってたんだね」' },
+        { speaker: '天宮 栞', expr: 'happy', motion: 'zoom', text: '「手紙はもう必要ないよ。これからは毎日、あなたのすぐ隣で直接伝えるから。……大好きだよ、{name}」' },
+        { speaker: '', expr: 'happy', motion: 'none', text: '満天の星と流れ星の下、ぎゅっと握り返された栞の手のぬくもりが、終わらない夏の始まりを告げていた。' }
+      ]
+    },
+    {
+      id: 'true',
+      tier: 'TRUE END',
+      title: '夏が終わる、その前に',
+      subtitle: '言えずに閉じ込めていた想いが、夕焼けの風にほどけた日。ふたりは恋人として新しい季節へ歩き出す。',
+      hint: '好感度75以上・信頼度20以上で素直に告白する',
+      scene: 'riverside',
+      expr: 'happy',
+      lines: [
+        { speaker: '天宮 栞', expr: 'surprised', motion: 'bounce', text: '「えっ……ほんとに？ 私も、ずっとずっと言いたかったのに、怖くて手紙に逃げてたんだ」' },
+        { speaker: '天宮 栞', expr: 'blush', motion: 'shy', text: '「……ありがとう、{name}。夏が終わる前にちゃんと掴まえてくれて。これからも、隣にいていい？」' },
+        { speaker: '', expr: 'happy', motion: 'none', text: '川面を染める夕陽の中、栞は少し照れくさそうに笑いながら、そっとこちらの指先に自分の小指を絡めた。' }
+      ]
+    },
+    {
+      id: 'pure_love',
+      tier: 'PURE LOVE END',
+      title: '放課後のラブレター',
+      subtitle: '少し不器用で、でも真っすぐな交換日記のような恋。机の引き出しには、ふたりだけの言葉が増えていく。',
+      hint: '好感度65以上・「手紙を手伝う」フラグを達成',
+      scene: 'classroom',
+      expr: 'blush',
+      lines: [
+        { speaker: '天宮 栞', expr: 'blush', motion: 'nod', text: '「はい、これ……書き直した本当の手紙。今ここで読まれると恥ずかしいから、家に帰ってから開けてね？」' },
+        { speaker: '天宮 栞', expr: 'happy', motion: 'bounce', text: '「あ、でも返事は明日、この教室で直接聞かせて。……楽しみにしてるから」' },
+        { speaker: '', expr: 'happy', motion: 'none', text: '白い封筒の隅には、栞の髪飾りと同じ小さな三日月のマークが丁寧に描かれていた。' }
+      ]
+    },
+    {
+      id: 'dramatic',
+      tier: 'DRAMATIC END',
+      title: '嵐を越えた告白',
+      subtitle: 'すれ違いも雨の夜も乗り越えて、強く結ばれたふたり。もう迷わず互いの名前を呼び合える。',
+      hint: '勇気25以上・「雨の相合い傘」フラグを達成して真っすぐ想いを伝える',
+      scene: 'entrance_rain',
+      expr: 'blush',
+      lines: [
+        { speaker: '天宮 栞', expr: 'angry', motion: 'shake', text: '「もうっ……{name}ってば、いつも肝心なときに無茶するんだから！ でも……」' },
+        { speaker: '天宮 栞', expr: 'blush', motion: 'zoom', text: '「そんな真っすぐなところが、どうしようもなく好きなんだよ。……離さないでね」' },
+        { speaker: '', expr: 'happy', motion: 'none', text: '雨上がりの雲間から差した一筋の光が、肩を寄せ合うふたりの影をくっきりと映し出していた。' }
+      ]
+    },
+    {
+      id: 'bittersweet',
+      tier: 'BITTERSWEET END',
+      title: '夕焼け色の記憶',
+      subtitle: '恋と呼ぶにはあと一歩足りなかったけれど、胸の奥でずっと温かく光り続けるひと夏の記憶。',
+      hint: '好感度50〜64で穏やかに想いを伝える',
+      scene: 'rooftop',
+      expr: 'sad',
+      lines: [
+        { speaker: '天宮 栞', expr: 'sad', motion: 'nod', text: '「……ありがとう。{name}のその優しさに、この夏どれだけ救われたかわからないよ」' },
+        { speaker: '天宮 栞', expr: 'neutral', motion: 'none', text: '「今はまだ、答えを急がなくてもいいかな。また秋になっても、こうやって夕焼けを一緒に見てくれる？」' },
+        { speaker: '', expr: 'neutral', motion: 'none', text: '少し切ない風が吹き抜けたけれど、栞の微笑みには確かな未来の余白が残っていた。' }
+      ]
+    },
+    {
+      id: 'friend',
+      tier: 'FRIEND END',
+      title: 'これからも一番の親友',
+      subtitle: '特別な言葉を交わさなくても笑い合える関係。大切な距離のまま、ふたりの日常は続いていく。',
+      hint: '好感度40以上・信頼度高め、または告白を控えてそばにいる選択をする',
+      scene: 'classroom',
+      expr: 'happy',
+      lines: [
+        { speaker: '天宮 栞', expr: 'happy', motion: 'bounce', text: '「ふふっ、そうだよね！ 変に構えるより、こうしてくだらない話で笑い合ってるほうが私たちらしいよ」' },
+        { speaker: '天宮 栞', expr: 'neutral', motion: 'nod', text: '「じゃあ帰りにアイス奢ってね、{name}。一番信頼してる相棒なんだから！」' },
+        { speaker: '', expr: 'happy', motion: 'none', text: '夕方の廊下に軽やかな足音が響く。恋とは少し違うけれど、かけがえのない絆がそこにあった。' }
+      ]
+    },
+    {
+      id: 'melancholy',
+      tier: 'MELANCHOLY END',
+      title: '届かなかった手紙',
+      subtitle: '渡せなかった封筒を胸にしまい、夏は静かに幕を閉じる。いつかまた素直になれる日を願いながら。',
+      hint: '好感度30〜49で一歩踏み出せずに終わる',
+      scene: 'observatory',
+      expr: 'sad',
+      lines: [
+        { speaker: '天宮 栞', expr: 'sad', motion: 'drop', text: '「……そっか。そうだよね。私、少しだけ期待しすぎてたのかも」' },
+        { speaker: '天宮 栞', expr: 'neutral', motion: 'none', text: '「ううん、気にしないで。星、すごく綺麗だったね。……おやすみ、{name}」' },
+        { speaker: '', expr: 'sad', motion: 'none', text: 'ポケットの中で握りしめた封筒の角が、少しだけ痛かった。夏の星座は静かに西へ傾いていく。' }
+      ]
+    },
+    {
+      id: 'bad',
+      tier: 'BAD END',
+      title: 'すれ違った夏',
+      subtitle: '小さな誤解と言葉足らずが積み重なり、ふたりは一番大事な夏をすれ違ったまま終えてしまった。',
+      hint: '好感度30未満でクライマックスを迎える',
+      scene: 'entrance_rain',
+      expr: 'sad',
+      lines: [
+        { speaker: '天宮 栞', expr: 'angry', motion: 'shake', text: '「……やっぱり、{name}には私の気持ちなんて全然伝わってなかったんだね」' },
+        { speaker: '天宮 栞', expr: 'sad', motion: 'drop', text: '「もういいよ。手紙のことも忘れて。……さよなら」' },
+        { speaker: '', expr: 'sad', motion: 'none', text: '冷たい雨音の中に消えていく後ろ姿を、ただ立ち尽くして見送ることしかできなかった。' }
+      ]
+    }
+  ];
+
+  /* ===== BRANCHING SCENARIO (PROLOGUE + 5 CHAPTERS) ===== */
+  const STORY = {
+    ch0_1: {
+      chapter: 'PROLOGUE', bg: 'classroom', speaker: '', expr: null,
+      text: '蝉の声が少しだけ遠くなり始めた、八月の放課後。\n西日の差し込む教室に、開け放たれた窓からぬるい夏風が吹き込んでいた。',
+      next: 'ch0_2'
+    },
+    ch0_2: {
+      chapter: 'PROLOGUE', bg: 'classroom', speaker: '天宮 栞', expr: 'surprised', motion: 'bounce',
+      text: '「あ……！ {name}、まだ教室にいたんだ。びっくりした……」',
+      next: 'ch0_3'
+    },
+    ch0_3: {
+      chapter: 'PROLOGUE', bg: 'classroom', speaker: '', expr: 'blush', motion: 'shy',
+      text: '机の陰で慌てて白い封筒を隠したのは、クラスメイトの天宮栞（あまみや しおり）。\n左髪に留めた小さな三日月のヘアピンが、西日を受けてきらりと光った。',
+      next: 'ch0_4'
+    },
+    ch0_4: {
+      chapter: 'PROLOGUE', bg: 'classroom', speaker: '天宮 栞', expr: 'blush', motion: 'none',
+      text: '「い、今のは違うの！ 変なものじゃないよ？ ただ……夏休みが終わる前に、どうしても書きたい手紙があって……」',
+      next: 'ch0_5'
+    },
+    ch0_5: {
+      chapter: 'PROLOGUE', bg: 'classroom', speaker: '天宮 栞', expr: 'neutral', motion: 'none',
+      text: '「ねえ、{name}。もしよかったら……少しだけ、私の話に付き合ってくれる？」',
+      choices: [
+        { label: '「もちろん。大事な手紙なら一緒に考えるよ」', effects: { affection: 14, trust: 8, courage: 4, flag: 'helpedLetter' }, next: 'ch1_a' },
+        { label: '「誰宛てのラブレターか気になるな」とからかう', effects: { affection: 6, trust: 2, courage: 8 }, next: 'ch1_b' },
+        { label: '「今はちょっと急いでるんだ」と距離を置く', effects: { affection: -8, trust: -4, courage: 0 }, next: 'ch1_c' }
+      ]
+    },
+    ch1_a: {
+      chapter: 'CHAPTER 1', bg: 'classroom', speaker: '天宮 栞', expr: 'happy', motion: 'bounce',
+      text: '「本当！？ よかった……{name}なら、笑わずに聞いてくれるって思ってたんだ」',
+      next: 'ch1_join'
+    },
+    ch1_b: {
+      chapter: 'CHAPTER 1', bg: 'classroom', speaker: '天宮 栞', expr: 'angry', motion: 'shake',
+      text: '「も、もうっ！ ラブレターって決めつけないでよ！ ……べ、別に、全然そんなんじゃ……ないこともないけど……」',
+      next: 'ch1_join'
+    },
+    ch1_c: {
+      chapter: 'CHAPTER 1', bg: 'classroom', speaker: '天宮 栞', expr: 'sad', motion: 'drop',
+      text: '「あ……そっか、ごめんね。急に引き止めちゃって。……また今度、時間があるときでいいから」',
+      next: 'ch1_join'
+    },
+
+    ch1_join: {
+      chapter: 'CHAPTER 1', bg: 'rooftop', speaker: '', expr: 'neutral', motion: 'none',
+      text: '数日後。放課後のチャイムが鳴り終わる頃、屋上のフェンス際に栞の姿を見つけた。\n茜色に染まった空の下、栞は両手を前で重ねて遠くの街並みを見つめている。',
+      next: 'ch1_2'
+    },
+    ch1_2: {
+      chapter: 'CHAPTER 1', bg: 'rooftop', speaker: '天宮 栞', expr: 'neutral', motion: 'nod',
+      text: '「あ、{name}。ここ、風が気持ちいいから好きなんだ。教室よりずっと空が近く見えるでしょ？」',
+      next: 'ch1_3'
+    },
+    ch1_3: {
+      chapter: 'CHAPTER 1', bg: 'rooftop', speaker: '天宮 栞', expr: 'sad', motion: 'none',
+      text: '「……ねえ、{name}はさ。大切な人にどうしても伝えたいことがあるのに、関係が壊れるのが怖くて言えないとき、どうする？」',
+      next: 'ch1_4'
+    },
+    ch1_4: {
+      chapter: 'CHAPTER 1', bg: 'rooftop', speaker: '', expr: 'sad', motion: 'none',
+      text: '夕陽が栞の長い髪を柔らかく縁取る。その横顔は、いつもの優等生な笑顔よりずっと繊細に見えた。',
+      choices: [
+        { label: '「怖くても、ちゃんと伝えたい。俺が背中を押すよ」', effects: { affection: 15, trust: 10, courage: 10, flag: 'rooftopPromise' }, next: 'ch2_a' },
+        { label: '「無理しなくていい。言えるタイミングが来るまで待つよ」', effects: { affection: 10, trust: 10, courage: 2 }, next: 'ch2_b' },
+        { label: '「壊れるくらいなら、言わない方が安全かもな」', effects: { affection: -6, trust: -5, courage: -4 }, next: 'ch2_c' }
+      ]
+    },
+    ch2_a: {
+      chapter: 'CHAPTER 2', bg: 'rooftop', speaker: '天宮 栞', expr: 'blush', motion: 'shy',
+      text: '「……ずるいよ、{name}。そんな風に真っすぐ言われたら、私も逃げられなくなっちゃうじゃん。じゃあ……夏が終わる前に、必ず答えを出すって約束するね」',
+      next: 'ch2_join'
+    },
+    ch2_b: {
+      chapter: 'CHAPTER 2', bg: 'rooftop', speaker: '天宮 栞', expr: 'happy', motion: 'nod',
+      text: '「ふふ……{name}のそういう落ち着いたところ、すごく安心する。ありがとう、少し肩の力が抜けたよ」',
+      next: 'ch2_join'
+    },
+    ch2_c: {
+      chapter: 'CHAPTER 2', bg: 'rooftop', speaker: '天宮 栞', expr: 'sad', motion: 'drop',
+      text: '「……そう、だよね。今のままでいられるなら、その方が傷つかずに済むのかもしれないね……」',
+      next: 'ch2_join'
+    },
+
+    ch2_join: {
+      chapter: 'CHAPTER 2', bg: 'festival', speaker: '', expr: 'happy', motion: 'none',
+      text: '週末の夜。商店街の奥にある神社で開かれた夏祭り。\n提灯の柔らかな灯りの中、栞と肩を並べて境内を歩いていた。',
+      next: 'ch2_2'
+    },
+    ch2_2: {
+      chapter: 'CHAPTER 2', bg: 'festival', speaker: '天宮 栞', expr: 'happy', motion: 'bounce',
+      text: '「わあ、すごい人！ ……あ、{name}、はぐれないようにちゃんと近くにいてね？」',
+      next: 'ch2_3'
+    },
+    ch2_3: {
+      chapter: 'CHAPTER 2', bg: 'festival', speaker: '', expr: 'surprised', motion: 'none',
+      text: '人混みの波に押され、栞の肩がふいにこちらへ触れた。\n夜空に大輪の打ち上げ花火が開く音が、胸の鼓動と重なる。',
+      next: 'ch2_4'
+    },
+    ch2_4: {
+      chapter: 'CHAPTER 2', bg: 'festival', speaker: '天宮 栞', expr: 'blush', motion: 'shy',
+      text: '「きゃっ……ご、ごめんね！ 今の、わざとじゃないからね……？」',
+      choices: [
+        { label: '「はぐれないように、手をつないでおこうか」', effects: { affection: 16, trust: 6, courage: 10, flag: 'festivalWish' }, next: 'ch3_a' },
+        { label: '「少し静かな場所へ移動して花火を見よう」', effects: { affection: 12, trust: 9, courage: 5, flag: 'festivalWish' }, next: 'ch3_b' },
+        { label: '「人が多すぎるし、そろそろ帰ろうか」', effects: { affection: -7, trust: -4, courage: -2 }, next: 'ch3_c' }
+      ]
+    },
+    ch3_a: {
+      chapter: 'CHAPTER 3', bg: 'festival', speaker: '天宮 栞', expr: 'blush', motion: 'zoom',
+      text: '「えっ……！ う、うん……ほんとに、はぐれたら困るもんね。……あ、温かいね、{name}の手」',
+      next: 'ch3_join'
+    },
+    ch3_b: {
+      chapter: 'CHAPTER 3', bg: 'festival', speaker: '天宮 栞', expr: 'happy', motion: 'nod',
+      text: '「うん、賛成！ 鳥居の奥の石段なら、きっとふたりだけで綺麗に花火が見えるよ」',
+      next: 'ch3_join'
+    },
+    ch3_c: {
+      chapter: 'CHAPTER 3', bg: 'festival', speaker: '天宮 栞', expr: 'angry', motion: 'shake',
+      text: '「えーっ、まだ花火も始まったばかりなのに！ ……もう、{name}ってたまに本当に色気ないんだから」',
+      next: 'ch3_join'
+    },
+
+    ch3_join: {
+      chapter: 'CHAPTER 3', bg: 'entrance_rain', speaker: '', expr: 'sad', motion: 'none',
+      text: '八月も残りわずかとなったある日の夕方。突然の夕立が校舎を叩きつけた。\n昇降口で空を見上げて立ち尽くす栞は、折りたたみ傘を持っていないようだった。',
+      next: 'ch3_2'
+    },
+    ch3_2: {
+      chapter: 'CHAPTER 3', bg: 'entrance_rain', speaker: '天宮 栞', expr: 'surprised', motion: 'none',
+      text: '「あ、{name}……！ 急な雨、すごいね。私、天気予報チェックし忘れちゃって……」',
+      next: 'ch3_3'
+    },
+    ch3_3: {
+      chapter: 'CHAPTER 3', bg: 'entrance_rain', speaker: '天宮 栞', expr: 'sad', motion: 'none',
+      text: '「……ねえ、変なこと聞いてもいい？ もし私が急に遠くへ引っ越すことになったら、{name}はどう思う？」',
+      next: 'ch3_4'
+    },
+    ch3_4: {
+      chapter: 'CHAPTER 3', bg: 'entrance_rain', speaker: '', expr: 'sad', motion: 'none',
+      text: '雨音に紛れそうなほど小さな声。けれど、その瞳は真剣にこちらを見つめていた。',
+      choices: [
+        { label: '「一つの傘に入ろう。どこにいても、絶対に離れないよ」', effects: { affection: 16, trust: 8, courage: 12, flag: 'rainUmbrella' }, next: 'ch4_a' },
+        { label: '「傘は栞が持って行って。話は濡れない場所でちゃんと聞くよ」', effects: { affection: 11, trust: 11, courage: 6, flag: 'rainUmbrella' }, next: 'ch4_b' },
+        { label: '「引っ越しなんて、また急な冗談だろ？」と笑って流す', effects: { affection: -10, trust: -8, courage: -4 }, next: 'ch4_c' }
+      ]
+    },
+    ch4_a: {
+      chapter: 'CHAPTER 4', bg: 'entrance_rain', speaker: '天宮 栞', expr: 'blush', motion: 'zoom',
+      text: '「……ばか。そんなこと言われたら、泣いちゃうじゃん。……うん、入れて。肩、濡れないようにちゃんと寄ってね」',
+      next: 'ch4_join'
+    },
+    ch4_b: {
+      chapter: 'CHAPTER 4', bg: 'entrance_rain', speaker: '天宮 栞', expr: 'angry', motion: 'shake',
+      text: '「だめ！ {name}が風邪ひいたら私が困るんだから！ 一緒に入るの。ほら、もっとこっち来て！」',
+      next: 'ch4_join'
+    },
+    ch4_c: {
+      chapter: 'CHAPTER 4', bg: 'entrance_rain', speaker: '天宮 栞', expr: 'sad', motion: 'drop',
+      text: '「……うん、ただのもしもの話。変なこと言ってごめんね。雨が弱くなったら帰るから、先に行っていいよ」',
+      next: 'ch4_join'
+    },
+
+    ch4_join: {
+      chapter: 'CHAPTER 4', bg: 'observatory', speaker: '', expr: 'neutral', motion: 'none',
+      text: '夏の最後の夜。栞に誘われてやってきたのは、町を見下ろす高台の展望台だった。\n見上げれば、手を伸ばせば届きそうなほど澄んだ星空が広がっている。',
+      next: 'ch4_2'
+    },
+    ch4_2: {
+      chapter: 'CHAPTER 4', bg: 'observatory', speaker: '天宮 栞', expr: 'neutral', motion: 'none',
+      text: '「{name}、来てくれてありがとう。……あのね、最初に見られたあの白い手紙のこと、覚えてる？」',
+      next: 'ch4_3'
+    },
+    ch4_3: {
+      chapter: 'CHAPTER 4', bg: 'observatory', speaker: '天宮 栞', expr: 'blush', motion: 'shy',
+      text: '「実はね……あれ、ずっとあなたに宛てて書いてた手紙なの。でも何度書き直しても、一番言いたい一言だけ書けなくて……」',
+      next: 'ch4_4'
+    },
+    ch4_4: {
+      chapter: 'CHAPTER 4', bg: 'observatory', speaker: '天宮 栞', expr: 'sad', motion: 'none',
+      text: '「親の転勤の話は結局なくなったんだけど、もし離れ離れになってたら一生後悔するって気づいたんだ。……ねえ、{name}は私のこと、どう思ってる？」',
+      choices: [
+        { label: '「俺もずっと栞のことが好きだ。これからも隣にいてほしい」', effects: { affection: 18, trust: 10, courage: 12, flag: 'starSecret' }, next: 'ch5_a' },
+        { label: '「大切な存在だよ。焦らず、ふたりのペースで進んでいきたい」', effects: { affection: 10, trust: 12, courage: 4 }, next: 'ch5_b' },
+        { label: '「ごめん、俺は友達としてしか考えられないかも」', effects: { affection: -14, trust: 0, courage: -8 }, next: 'ch5_c' }
+      ]
+    },
+    ch5_a: {
+      chapter: 'FINAL', bg: 'observatory', speaker: '天宮 栞', expr: 'surprised', motion: 'bounce',
+      text: '「……っ！ ほんとに……今、好きって言ってくれたの……？」',
+      next: 'ending_eval'
+    },
+    ch5_b: {
+      chapter: 'FINAL', bg: 'riverside', speaker: '天宮 栞', expr: 'blush', motion: 'nod',
+      text: '「……うん。{name}らしい、優しくて誠実な答えだね。その言葉、ちゃんと受け取ったよ」',
+      next: 'ending_eval'
+    },
+    ch5_c: {
+      chapter: 'FINAL', bg: 'observatory', speaker: '天宮 栞', expr: 'sad', motion: 'drop',
+      text: '「……そっか。ちゃんと正直に言ってくれて、ありがとう……」',
+      next: 'ending_eval'
+    }
+  };
+
+  /* ===== WEB AUDIO SYNTHESIZER (BUILT-IN BGM & SE) ===== */
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.bgmTimer = null;
+      this.currentMood = null;
+      this.bgmVol = 0.45;
+      this.seVol = 0.6;
+    }
+    unlock() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    }
+    playSE(type) {
+      if (this.seVol <= 0) return;
+      this.unlock();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      if (type === 'click') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(740, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.055);
+        gain.gain.setValueAtTime(0.08 * this.seVol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.start(now); osc.stop(now + 0.065);
+      } else if (type === 'choice') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(587.33, now);
+        osc.frequency.setValueAtTime(880, now + 0.06);
+        gain.gain.setValueAtTime(0.11 * this.seVol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.start(now); osc.stop(now + 0.24);
+      } else if (type === 'chime') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(659.25, now);
+        osc.frequency.setValueAtTime(987.77, now + 0.1);
+        gain.gain.setValueAtTime(0.1 * this.seVol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.start(now); osc.stop(now + 0.48);
+      }
+    }
+    playBGM(mood) {
+      if (this.currentMood === mood && this.bgmTimer) return;
+      this.stopBGM();
+      this.currentMood = mood;
+      if (this.bgmVol <= 0) return;
+      this.unlock();
+      if (!this.ctx) return;
+      const progressions = {
+        daily: [[261.63, 329.63, 392.00], [220.00, 261.63, 329.63], [174.61, 220.00, 261.63], [196.00, 246.94, 293.66]],
+        sunset: [[220.00, 261.63, 329.63], [174.61, 220.00, 261.63], [196.00, 246.94, 293.66], [164.81, 196.00, 246.94]],
+        starlight: [[293.66, 369.99, 440.00], [246.94, 293.66, 369.99], [196.00, 246.94, 293.66], [220.00, 277.18, 329.63]],
+        festival: [[261.63, 293.66, 392.00], [220.00, 261.63, 329.63], [293.66, 329.63, 440.00], [196.00, 246.94, 329.63]],
+        emotional: [[196.00, 233.08, 293.66], [174.61, 220.00, 261.63], [155.56, 196.00, 233.08], [146.83, 185.00, 220.00]]
+      };
+      const chords = progressions[mood] || progressions.daily;
+      let step = 0;
+      const playStep = () => {
+        if (!this.ctx || this.bgmVol <= 0) return;
+        const now = this.ctx.currentTime;
+        const notes = chords[step % chords.length];
+        notes.forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = idx === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+          gain.gain.setValueAtTime(0.0001, now + idx * 0.14);
+          gain.gain.linearRampToValueAtTime(0.032 * this.bgmVol, now + idx * 0.14 + 0.35);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.14 + 2.5);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 2.6);
+        });
+        step++;
+      };
+      playStep();
+      this.bgmTimer = setInterval(playStep, 2600);
+    }
+    stopBGM() {
+      if (this.bgmTimer) { clearInterval(this.bgmTimer); this.bgmTimer = null; }
+    }
+  }
+  const sound = new SoundEngine();
+
+  /* ===== PARTICLE SYSTEM ===== */
+  const fxCanvas = document.getElementById('fx-canvas');
+  const fxCtx = fxCanvas.getContext('2d');
+  let particleType = 'dust';
+  let particles = [];
+
+  function resizeCanvas() {
+    fxCanvas.width = window.innerWidth;
+    fxCanvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function initParticles(type) {
+    particleType = type;
+    particles = [];
+    const count = type === 'rain' ? 95 : type === 'stars' ? 70 : 38;
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * fxCanvas.width,
+        y: Math.random() * fxCanvas.height,
+        r: Math.random() * 2.5 + 1,
+        vx: (Math.random() - 0.5) * 0.7,
+        vy: type === 'rain' ? Math.random() * 9 + 11 : Math.random() * 0.8 + 0.25,
+        a: Math.random() * 0.65 + 0.2,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+  }
+  initParticles('dust');
+
+  function animateParticles() {
+    fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    for (const p of particles) {
+      p.phase += 0.025;
+      if (particleType === 'rain') {
+        p.x -= 1.8;
+        p.y += p.vy;
+        if (p.y > fxCanvas.height) { p.y = -20; p.x = Math.random() * (fxCanvas.width + 120); }
+        fxCtx.strokeStyle = `rgba(198, 224, 245, ${p.a * 0.65})`;
+        fxCtx.lineWidth = 1.2;
+        fxCtx.beginPath();
+        fxCtx.moveTo(p.x, p.y);
+        fxCtx.lineTo(p.x - 4, p.y + 18);
+        fxCtx.stroke();
+      } else if (particleType === 'stars') {
+        const twinkle = 0.35 + Math.abs(Math.sin(p.phase)) * 0.65;
+        fxCtx.fillStyle = `rgba(255, 249, 225, ${twinkle * p.a})`;
+        fxCtx.beginPath();
+        fxCtx.arc(p.x, p.y * 0.72, p.r * 0.9, 0, Math.PI * 2);
+        fxCtx.fill();
+      } else if (particleType === 'fireflies') {
+        p.x += Math.sin(p.phase) * 0.6;
+        p.y -= p.vy * 0.5;
+        if (p.y < -10) { p.y = fxCanvas.height + 10; p.x = Math.random() * fxCanvas.width; }
+        const glow = 0.4 + Math.abs(Math.sin(p.phase * 1.4)) * 0.6;
+        fxCtx.fillStyle = `rgba(255, 220, 130, ${glow * p.a})`;
+        fxCtx.beginPath();
+        fxCtx.arc(p.x, p.y, p.r * 1.35, 0, Math.PI * 2);
+        fxCtx.fill();
+      } else if (particleType === 'petals') {
+        p.x += Math.sin(p.phase) * 0.9 + 0.55;
+        p.y += p.vy * 0.9;
+        if (p.y > fxCanvas.height + 12) { p.y = -12; p.x = Math.random() * fxCanvas.width; }
+        fxCtx.fillStyle = `rgba(255, 214, 194, ${p.a * 0.75})`;
+        fxCtx.beginPath();
+        fxCtx.ellipse(p.x, p.y, p.r * 1.8, p.r * 0.9, p.phase, 0, Math.PI * 2);
+        fxCtx.fill();
+      } else {
+        p.x += Math.sin(p.phase) * 0.25;
+        p.y -= p.vy * 0.22;
+        if (p.y < -10) { p.y = fxCanvas.height + 10; p.x = Math.random() * fxCanvas.width; }
+        fxCtx.fillStyle = `rgba(255, 244, 210, ${p.a * 0.42})`;
+        fxCtx.beginPath();
+        fxCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        fxCtx.fill();
+      }
+    }
+    requestAnimationFrame(animateParticles);
+  }
+  animateParticles();
+
+  /* ===== OPTIONAL AUTO-DETECTION FOR ./assets/sprite_*.png ===== */
+  const PNG_EXPRS = ['neutral', 'happy', 'angry', 'sad', 'blush', 'surprised'];
+  let usePngSprites = false;
+  (function probeLocalSprites() {
+    let loaded = 0;
+    PNG_EXPRS.forEach((expr) => {
+      const img = new Image();
+      img.onload = () => {
+        const el = document.querySelector(`.png-expr[data-expr="${expr}"]`);
+        if (el) el.src = img.src;
+        loaded++;
+        if (loaded === PNG_EXPRS.length) {
+          usePngSprites = true;
+          document.getElementById('heroine-png-stack').classList.add('enabled');
+          document.getElementById('heroine-svg').style.display = 'none';
+        }
+      };
+      img.src = `./assets/sprite_${expr}.png`;
+    });
+  })();
+
+  /* ===== GAME STATE ===== */
+  const defaultSettings = { textSpeed: 28, fontSize: 18, bgmVol: 0.45, seVol: 0.6 };
+  let settings = Object.assign({}, defaultSettings, store.get('settings', {}));
+  let unlockedEndings = store.get('endings', []);
+
+  let state = {
+    playerName: '悠真',
+    nodeId: 'ch0_1',
+    endingId: null,
+    endingIndex: 0,
+    affection: 20,
+    trust: 10,
+    courage: 10,
+    flags: {},
+    log: [],
+    lastChoiceType: 'neutral'
+  };
+
+  let isTyping = false;
+  let fullText = '';
+  let charIndex = 0;
+  let typeTimer = null;
+  let autoMode = false;
+  let skipMode = false;
+  let autoTimer = null;
+  let lipTimer = null;
+
+  /* ===== DOM REFS ===== */
+  const appEl = document.getElementById('app');
+  const rigEl = document.getElementById('heroine-rig');
+  const motionEl = document.getElementById('heroine-motion');
+  const blinkGroup = document.getElementById('blink-group');
+  const lipsyncGroup = document.getElementById('lipsync-group');
+  const dialogueBox = document.getElementById('dialogue-box');
+  const dialogueText = document.getElementById('dialogue-text');
+  const speakerBadge = document.getElementById('speaker-badge');
+  const speakerName = document.getElementById('speaker-name');
+  const nextCaret = document.getElementById('next-caret');
+  const choicesOverlay = document.getElementById('choices-overlay');
+  const titleScreen = document.getElementById('title-screen');
+  const endingOverlay = document.getElementById('ending-overlay');
+  const quickSheet = document.getElementById('quick-sheet');
+  const modal = document.getElementById('modal');
+  const modalTitle = document.getElementById('modal-title');
+  const modalBody = document.getElementById('modal-body');
+  const toastEl = document.getElementById('toast');
+
+  function applySettings() {
+    document.documentElement.style.setProperty('--dialogue-size', settings.fontSize + 'px');
+    sound.bgmVol = settings.bgmVol;
+    sound.seVol = settings.seVol;
+    if (settings.bgmVol <= 0) sound.stopBGM();
+    store.set('settings', settings);
+  }
+  applySettings();
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1900);
+  }
+
+  /* ===== NATURAL BLINK LOOP ===== */
+  function scheduleBlink() {
+    const delay = 2600 + Math.random() * 3400;
+    setTimeout(() => {
+      if (rigEl.classList.contains('visible') && !usePngSprites) {
+        blinkGroup.classList.add('blinking');
+        setTimeout(() => blinkGroup.classList.remove('blinking'), 135);
+      }
+      scheduleBlink();
+    }, delay);
+  }
+  scheduleBlink();
+
+  /* ===== HEROINE EXPRESSION, MOTION & SCENE RENDERING ===== */
+  function setScene(sceneKey) {
+    const meta = SCENES[sceneKey] || SCENES.classroom;
+    document.querySelectorAll('.bg-scene').forEach((el) => {
+      el.classList.toggle('active', el.dataset.scene === sceneKey);
+    });
+    rigEl.className = rigEl.classList.contains('visible') ? `visible light-${sceneKey}` : `light-${sceneKey}`;
+    document.getElementById('hud-location').textContent = meta.name;
+    initParticles(meta.particle);
+    if (!titleScreen.classList.contains('hidden')) return;
+    sound.playBGM(meta.bgm);
+  }
+
+  function setHeroine(expr, motion = 'none') {
+    if (!expr) {
+      rigEl.classList.remove('visible');
+      return;
+    }
+    rigEl.classList.add('visible');
+    document.querySelectorAll('.expr-layer').forEach((el) => {
+      el.classList.toggle('active', el.dataset.expr === expr);
+    });
+    document.querySelectorAll('.png-expr').forEach((el) => {
+      el.classList.toggle('active', el.dataset.expr === expr);
+    });
+    motionEl.className = '';
+    if (motion && motion !== 'none') {
+      void motionEl.offsetWidth;
+      motionEl.classList.add('motion-' + motion);
+    }
+  }
+
+  function startLipSync(isHeroineSpeaking) {
+    stopLipSync();
+    if (!isHeroineSpeaking || usePngSprites) return;
+    let open = false;
+    lipTimer = setInterval(() => {
+      open = !open;
+      lipsyncGroup.classList.toggle('talking', open);
+    }, 115);
+  }
+
+  function stopLipSync() {
+    if (lipTimer) { clearInterval(lipTimer); lipTimer = null; }
+    lipsyncGroup.classList.remove('talking');
+  }
+
+  function updateHUD() {
+    document.getElementById('hud-affection').textContent = Math.max(0, Math.min(100, state.affection));
+    const modeLabel = skipMode ? 'SKIP' : autoMode ? 'AUTO' : '';
+    document.getElementById('hud-mode-badge').textContent = modeLabel;
+    document.getElementById('btn-auto').classList.toggle('active', autoMode);
+    document.getElementById('btn-skip').classList.toggle('active', skipMode);
+  }
+
+  function formatText(str) {
+    return (str || '').replace(/\{name\}/g, state.playerName || '悠真');
+  }
+
+  /* ===== TYPEWRITER & LINE DISPLAY ===== */
+  function renderLine(speaker, rawText, expr, motion) {
+    clearTimeout(typeTimer);
+    clearTimeout(autoTimer);
+    nextCaret.classList.remove('show');
+    choicesOverlay.classList.remove('active');
+    choicesOverlay.innerHTML = '';
+
+    setHeroine(expr, motion);
+
+    const isNarration = !speaker;
+    speakerBadge.classList.toggle('narration', isNarration);
+    speakerName.textContent = isNarration ? '―' : speaker;
+
+    fullText = formatText(rawText);
+    dialogueText.textContent = '';
+    charIndex = 0;
+    isTyping = true;
+
+    state.log.push({ speaker: speaker || 'ナレーション', text: fullText });
+    if (state.log.length > 80) state.log.shift();
+
+    const isHeroineSpeaking = speaker === '天宮 栞';
+    if (skipMode) {
+      finishTyping();
+      autoTimer = setTimeout(advance, 220);
+      return;
+    }
+
+    startLipSync(isHeroineSpeaking);
+    const speed = Math.max(8, settings.textSpeed);
+    function tick() {
+      if (charIndex < fullText.length) {
+        const ch = fullText[charIndex++];
+        dialogueText.textContent += ch;
+        const extra = (ch === '。' || ch === '、' || ch === '…' || ch === '\n') ? speed * 2.4 : speed;
+        typeTimer = setTimeout(tick, extra);
+      } else {
+        finishTyping();
+      }
+    }
+    tick();
+  }
+
+  function finishTyping() {
+    clearTimeout(typeTimer);
+    stopLipSync();
+    isTyping = false;
+    dialogueText.textContent = fullText;
+    nextCaret.classList.add('show');
+
+    const node = !state.endingId ? STORY[state.nodeId] : null;
+    if (node && node.choices && node.choices.length) {
+      showChoices(node.choices);
+      return;
+    }
+    if (autoMode && !skipMode) {
+      autoTimer = setTimeout(advance, Math.max(1200, fullText.length * 42));
+    }
+  }
+
+  function showChoices(choices) {
+    autoMode = false;
+    skipMode = false;
+    updateHUD();
+    choicesOverlay.innerHTML = '';
+    choices.forEach((choice) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'choice-btn';
+      btn.textContent = choice.label;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.playSE('choice');
+        if (choice.effects) {
+          state.affection += choice.effects.affection || 0;
+          state.trust += choice.effects.trust || 0;
+          state.courage += choice.effects.courage || 0;
+          if (choice.effects.flag) state.flags[choice.effects.flag] = true;
+        }
+        if (choice.next === 'ch5_a') state.lastChoiceType = 'confess';
+        else if (choice.next === 'ch5_b') state.lastChoiceType = 'gentle';
+        else if (choice.next === 'ch5_c') state.lastChoiceType = 'reject';
+        updateHUD();
+        goToNode(choice.next);
+      });
+      choicesOverlay.appendChild(btn);
+    });
+    choicesOverlay.classList.add('active');
+  }
+
+  function evaluateEnding() {
+    const a = state.affection;
+    const t = state.trust;
+    const c = state.courage;
+    const f = state.flags;
+
+    if (a >= 85 && t >= 30 && c >= 25 && f.rooftopPromise && f.starSecret) return 'secret_true';
+    if (a >= 75 && t >= 20 && state.lastChoiceType === 'confess') return 'true';
+    if (a >= 65 && f.helpedLetter) return 'pure_love';
+    if (c >= 25 && f.rainUmbrella && state.lastChoiceType !== 'reject') return 'dramatic';
+    if (a >= 50 && state.lastChoiceType !== 'reject') return 'bittersweet';
+    if (a >= 40) return 'friend';
+    if (a >= 30) return 'melancholy';
+    return 'bad';
+  }
+
+  function startEnding(endingId) {
+    const end = ENDINGS.find((e) => e.id === endingId) || ENDINGS[ENDINGS.length - 1];
+    state.endingId = end.id;
+    state.endingIndex = 0;
+    document.getElementById('hud-chapter').textContent = end.tier;
+    setScene(end.scene);
+    const line = end.lines[0];
+    renderLine(line.speaker, line.text, line.expr, line.motion);
+  }
+
+  function showEndingCard(endingId) {
+    const end = ENDINGS.find((e) => e.id === endingId);
+    if (!unlockedEndings.includes(endingId)) {
+      unlockedEndings.push(endingId);
+      store.set('endings', unlockedEndings);
+    }
+    autoMode = false;
+    skipMode = false;
+    updateHUD();
+    sound.playSE('chime');
+    document.getElementById('ending-badge').textContent = end.tier;
+    document.getElementById('ending-title').textContent = end.title;
+    document.getElementById('ending-subtitle').textContent = end.subtitle;
+    endingOverlay.classList.add('open');
+  }
+
+  function goToNode(nodeId) {
+    if (nodeId === 'ending_eval') {
+      const eid = evaluateEnding();
+      startEnding(eid);
+      return;
+    }
+    const node = STORY[nodeId];
+    if (!node) return;
+    state.nodeId = nodeId;
+    state.endingId = null;
+    document.getElementById('hud-chapter').textContent = node.chapter;
+    setScene(node.bg);
+    updateHUD();
+    renderLine(node.speaker, node.text, node.expr, node.motion || 'none');
+  }
+
+  function advance() {
+    if (modal.classList.contains('open') || quickSheet.classList.contains('open') || endingOverlay.classList.contains('open')) return;
+    if (choicesOverlay.classList.contains('active')) return;
+    if (appEl.classList.contains('ui-hidden')) {
+      appEl.classList.remove('ui-hidden');
+      return;
+    }
+    if (isTyping) {
+      finishTyping();
+      return;
+    }
+    sound.playSE('click');
+    if (state.endingId) {
+      const end = ENDINGS.find((e) => e.id === state.endingId);
+      state.endingIndex++;
+      if (state.endingIndex < end.lines.length) {
+        const line = end.lines[state.endingIndex];
+        renderLine(line.speaker, line.text, line.expr, line.motion);
+      } else {
+        showEndingCard(end.id);
+      }
+      return;
+    }
+    const node = STORY[state.nodeId];
+    if (node && node.next) goToNode(node.next);
+  }
+
+  /* ===== SAVE / LOAD ===== */
+  function saveToSlot(slotKey) {
+    const payload = {
+      state: JSON.parse(JSON.stringify(state)),
+      savedAt: new Date().toLocaleString('ja-JP'),
+      preview: fullText.slice(0, 44)
+    };
+    store.set('slot_' + slotKey, payload);
+    showToast(slotKey === 'quick' ? 'クイックセーブしました' : `スロット ${slotKey} にセーブしました`);
+  }
+
+  function loadFromSlot(slotKey) {
+    const payload = store.get('slot_' + slotKey);
+    if (!payload || !payload.state) {
+      showToast('セーブデータがありません');
+      return false;
+    }
+    state = payload.state;
+    titleScreen.classList.add('hidden');
+    endingOverlay.classList.remove('open');
+    closeModal();
+    if (state.endingId) {
+      const end = ENDINGS.find((e) => e.id === state.endingId);
+      const line = end.lines[state.endingIndex] || end.lines[0];
+      document.getElementById('hud-chapter').textContent = end.tier;
+      setScene(end.scene);
+      renderLine(line.speaker, line.text, line.expr, line.motion);
+    } else {
+      goToNode(state.nodeId);
+    }
+    showToast(slotKey === 'quick' ? 'クイックロードしました' : `スロット ${slotKey} をロードしました`);
+    return true;
+  }
+
+  /* ===== MODALS ===== */
+  function openModal(title, renderFn) {
+    autoMode = false;
+    skipMode = false;
+    updateHUD();
+    modalTitle.textContent = title;
+    modalBody.innerHTML = '';
+    renderFn(modalBody);
+    modal.classList.add('open');
+  }
+
+  function closeModal() {
+    modal.classList.remove('open');
+  }
+
+  function openNewGameModal() {
+    openModal('主人公の名前を入力', (body) => {
+      const p = document.createElement('p');
+      p.style.margin = '0';
+      p.style.color = 'var(--text-sub)';
+      p.style.fontSize = '14px';
+      p.textContent = '天宮 栞が物語の中で呼んでくれるあなたの名前を決めてください。';
+      const input = document.createElement('input');
+      input.className = 'name-input';
+      input.maxLength = 12;
+      input.value = state.playerName || '悠真';
+      const startBtn = document.createElement('button');
+      startBtn.type = 'button';
+      startBtn.className = 'menu-btn primary';
+      startBtn.style.justifyContent = 'center';
+      startBtn.textContent = '物語をはじめる';
+      startBtn.onclick = () => {
+        sound.unlock();
+        sound.playSE('choice');
+        state = {
+          playerName: input.value.trim() || '悠真',
+          nodeId: 'ch0_1',
+          endingId: null,
+          endingIndex: 0,
+          affection: 20,
+          trust: 10,
+          courage: 10,
+          flags: {},
+          log: [],
+          lastChoiceType: 'neutral'
+        };
+        closeModal();
+        titleScreen.classList.add('hidden');
+        endingOverlay.classList.remove('open');
+        goToNode('ch0_1');
+      };
+      body.append(p, input, startBtn);
+    });
+  }
+
+  function openSlotModal(mode) {
+    openModal(mode === 'save' ? 'セーブ' : 'ロード', (body) => {
+      const grid = document.createElement('div');
+      grid.className = 'slot-grid';
+      for (let i = 1; i <= 6; i++) {
+        const data = store.get('slot_' + i);
+        const card = document.createElement('div');
+        card.className = 'slot-card';
+        card.innerHTML = `<div class="slot-title">SLOT ${i}${data ? ' — ' + data.savedAt : ''}</div>
+          <div class="slot-preview">${data ? data.preview + '…' : '空きスロット'}</div>`;
+        card.onclick = () => {
+          sound.playSE('click');
+          if (mode === 'save') {
+            saveToSlot(i);
+            openSlotModal('save');
+          } else {
+            loadFromSlot(i);
+          }
+        };
+        grid.appendChild(card);
+      }
+      body.appendChild(grid);
+    });
+  }
+
+  function openLogModal() {
+    openModal('バックログ', (body) => {
+      if (!state.log.length) {
+        body.innerHTML = '<p style="color:var(--text-sub);margin:0;">まだ会話履歴がありません。</p>';
+        return;
+      }
+      state.log.slice().reverse().forEach((entry) => {
+        const div = document.createElement('div');
+        div.className = 'log-item';
+        div.innerHTML = `<div class="log-speaker"></div><div class="log-text"></div>`;
+        div.querySelector('.log-speaker').textContent = entry.speaker;
+        div.querySelector('.log-text').textContent = entry.text;
+        body.appendChild(div);
+      });
+    });
+  }
+
+  function openSettingsModal() {
+    openModal('環境設定', (body) => {
+      const rows = [
+        {
+          label: '文字サイズ',
+          options: [['標準', 16], ['大', 18], ['特大', 21]],
+          current: settings.fontSize,
+          onSelect: (v) => { settings.fontSize = v; applySettings(); }
+        },
+        {
+          label: '文字送り速度',
+          options: [['ゆっくり', 44], ['標準', 28], ['速い', 14]],
+          current: settings.textSpeed,
+          onSelect: (v) => { settings.textSpeed = v; applySettings(); }
+        },
+        {
+          label: 'BGM音量',
+          options: [['OFF', 0], ['小', 0.25], ['標準', 0.45], ['大', 0.75]],
+          current: settings.bgmVol,
+          onSelect: (v) => { settings.bgmVol = v; applySettings(); if (v > 0 && titleScreen.classList.contains('hidden')) sound.playBGM((SCENES[STORY[state.nodeId]?.bg] || SCENES.classroom).bgm); }
+        },
+        {
+          label: '効果音（SE）',
+          options: [['OFF', 0], ['標準', 0.6], ['大', 1]],
+          current: settings.seVol,
+          onSelect: (v) => { settings.seVol = v; applySettings(); sound.playSE('click'); }
+        }
+      ];
+      rows.forEach((row) => {
+        const div = document.createElement('div');
+        div.className = 'setting-row';
+        const lbl = document.createElement('label');
+        lbl.textContent = row.label;
+        const grp = document.createElement('div');
+        grp.className = 'pill-group';
+        row.options.forEach(([txt, val]) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pill-opt' + (row.current === val ? ' active' : '');
+          btn.textContent = txt;
+          btn.onclick = () => {
+            row.onSelect(val);
+            grp.querySelectorAll('.pill-opt').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+          };
+          grp.appendChild(btn);
+        });
+        div.append(lbl, grp);
+        body.appendChild(div);
+      });
+    });
+  }
+
+  function openGalleryModal() {
+    openModal(`ギャラリー & エンディング (${unlockedEndings.length} / ${ENDINGS.length})`, (body) => {
+      const exprBox = document.createElement('div');
+      exprBox.innerHTML = '<div style="font-size:13px;font-weight:700;color:var(--accent-soft);margin-bottom:8px;">新ヒロイン 6表情＆モーション試聴</div>';
+      const grp = document.createElement('div');
+      grp.className = 'pill-group';
+      const labels = [
+        ['通常', 'neutral', 'nod'],
+        ['喜', 'happy', 'bounce'],
+        ['怒', 'angry', 'shake'],
+        ['哀', 'sad', 'drop'],
+        ['テレ', 'blush', 'shy'],
+        ['驚き', 'surprised', 'zoom']
+      ];
+      labels.forEach(([label, expr, motion]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pill-opt';
+        btn.textContent = label;
+        btn.onclick = () => {
+          sound.playSE('click');
+          setHeroine(expr, motion);
+          showToast(`表情「${label}」を表示中`);
+        };
+        grp.appendChild(btn);
+      });
+      exprBox.appendChild(grp);
+      body.appendChild(exprBox);
+
+      const endTitle = document.createElement('div');
+      endTitle.style.cssText = 'font-size:13px;font-weight:700;color:var(--gold);margin-top:6px;';
+      endTitle.textContent = '全8エンディング解放状況と到達ヒント';
+      body.appendChild(endTitle);
+
+      ENDINGS.forEach((end) => {
+        const ok = unlockedEndings.includes(end.id);
+        const card = document.createElement('div');
+        card.className = 'ending-card' + (ok ? ' unlocked' : '');
+        card.innerHTML = `<div class="ending-tier">${end.tier} ${ok ? '★ 解放済み' : '（未解放）'}</div>
+          <div class="ending-name">${ok ? end.title : '？？？'}</div>
+          <div class="ending-hint">${ok ? end.subtitle : 'ヒント：' + end.hint}</div>`;
+        body.appendChild(card);
+      });
+    });
+  }
+
+  /* ===== EVENT BINDINGS ===== */
+  dialogueBox.addEventListener('click', advance);
+  document.getElementById('ctrl-bar').addEventListener('click', (e) => e.stopPropagation());
+  document.getElementById('ui-hidden-hint').addEventListener('click', () => appEl.classList.remove('ui-hidden'));
+
+  document.getElementById('btn-auto').onclick = () => {
+    sound.playSE('click');
+    autoMode = !autoMode;
+    if (autoMode) skipMode = false;
+    updateHUD();
+    if (autoMode && !isTyping) autoTimer = setTimeout(advance, 900);
+  };
+  document.getElementById('btn-skip').onclick = () => {
+    sound.playSE('click');
+    skipMode = !skipMode;
+    if (skipMode) autoMode = false;
+    updateHUD();
+    if (skipMode) advance();
+  };
+  document.getElementById('btn-log').onclick = () => { sound.playSE('click'); openLogModal(); };
+  document.getElementById('btn-qsave').onclick = () => { sound.playSE('click'); saveToSlot('quick'); };
+  document.getElementById('btn-qload').onclick = () => { sound.playSE('click'); loadFromSlot('quick'); };
+  document.getElementById('btn-save').onclick = () => { sound.playSE('click'); openSlotModal('save'); };
+  document.getElementById('btn-load').onclick = () => { sound.playSE('click'); openSlotModal('load'); };
+  document.getElementById('btn-hide').onclick = () => { sound.playSE('click'); appEl.classList.add('ui-hidden'); };
+  document.getElementById('btn-config').onclick = () => { sound.playSE('click'); openSettingsModal(); };
+  document.getElementById('btn-menu').onclick = () => { sound.playSE('click'); quickSheet.classList.add('open'); };
+
+  quickSheet.addEventListener('click', (e) => {
+    if (e.target === quickSheet) quickSheet.classList.remove('open');
+  });
+  quickSheet.querySelectorAll('.sheet-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const act = btn.dataset.action;
+      quickSheet.classList.remove('open');
+      sound.playSE('click');
+      if (act === 'qsave') saveToSlot('quick');
+      else if (act === 'qload') loadFromSlot('quick');
+      else if (act === 'save') openSlotModal('save');
+      else if (act === 'load') openSlotModal('load');
+      else if (act === 'hide') appEl.classList.add('ui-hidden');
+      else if (act === 'config') openSettingsModal();
+      else if (act === 'gallery') openGalleryModal();
+      else if (act === 'title') {
+        sound.stopBGM();
+        titleScreen.classList.remove('hidden');
+        setScene('observatory');
+        setHeroine('neutral', 'none');
+      }
+    });
+  });
+
+  document.getElementById('modal-close').onclick = closeModal;
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+  document.getElementById('title-new').onclick = () => { sound.unlock(); sound.playSE('click'); openNewGameModal(); };
+  document.getElementById('title-continue').onclick = () => { sound.unlock(); sound.playSE('click'); openSlotModal('load'); };
+  document.getElementById('title-gallery').onclick = () => { sound.unlock(); sound.playSE('click'); openGalleryModal(); };
+  document.getElementById('title-settings').onclick = () => { sound.unlock(); sound.playSE('click'); openSettingsModal(); };
+
+  document.getElementById('ending-to-title').onclick = () => {
+    endingOverlay.classList.remove('open');
+    sound.stopBGM();
+    titleScreen.classList.remove('hidden');
+    setScene('observatory');
+    setHeroine('neutral', 'none');
+  };
+  document.getElementById('ending-to-gallery').onclick = () => {
+    endingOverlay.classList.remove('open');
+    openGalleryModal();
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if (modal.classList.contains('open')) {
+      if (e.key === 'Escape') closeModal();
+      return;
+    }
+    if (!titleScreen.classList.contains('hidden')) return;
+    if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); advance(); }
+    else if (e.key === 'h' || e.key === 'H') appEl.classList.toggle('ui-hidden');
+  });
+
+  /* Subtle 2.5D Pointer Parallax on Desktop */
+  const bgStage = document.getElementById('bg-stage');
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const nx = (e.clientX / window.innerWidth - 0.5) * 2;
+    const ny = (e.clientY / window.innerHeight - 0.5) * 2;
+    bgStage.style.transform = `translate3d(${(-nx * 10).toFixed(1)}px, ${(-ny * 6).toFixed(1)}px, 0)`;
+  });
+
+  /* Initial Title Presentation */
+  setScene('observatory');
+  setHeroine('neutral', 'none');
+})();
+</script>
+</body>
+</html>
