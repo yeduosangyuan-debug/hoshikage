@@ -1,0 +1,1863 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>星影のラブレター 〜初対面から、永遠の約束へ〜</title>
+<style>
+  :root {
+    --accent: #e87a90;
+    --accent-soft: #f7b7c4;
+    --gold: #f5d38c;
+    --blue: #7dd3fc;
+    --amber: #fbbf24;
+    --pink: #f472b6;
+    --bg-dark: #090d16;
+    --glass: rgba(11, 15, 28, 0.86);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --text-main: #f6f8fd;
+    --text-sub: #b7c3dc;
+    --dialogue-size: 16px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+    background: var(--bg-dark); color: var(--text-main);
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", system-ui, sans-serif;
+  }
+
+  #app {
+    position: relative; width: 100%; height: 100dvh; overflow: hidden; background: #070a12;
+  }
+
+  /* ===== BACKGROUND LAYERS ===== */
+  #bg-stage {
+    position: absolute; inset: -3%; width: 106%; height: 106%;
+    overflow: hidden; transition: transform 0.8s ease;
+  }
+  .bg-layer {
+    position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease;
+    background-size: cover; background-position: center; background-repeat: no-repeat;
+  }
+  .bg-layer.active { opacity: 1; animation: kenBurns 24s ease-in-out infinite alternate; }
+  @keyframes kenBurns {
+    0% { transform: scale(1.01) translate3d(0, 0, 0); }
+    100% { transform: scale(1.07) translate3d(-1%, -0.8%, 0); }
+  }
+
+  #fx-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4;
+  }
+  #scene-tint {
+    position: absolute; inset: 0; pointer-events: none; z-index: 5; transition: background 0.8s ease;
+  }
+  #scene-tint.tint-sunset { background: linear-gradient(180deg, rgba(251, 146, 60, 0.14), rgba(15, 23, 42, 0.34)); }
+  #scene-tint.tint-night { background: linear-gradient(180deg, rgba(10, 18, 44, 0.34), rgba(5, 9, 22, 0.52)); }
+  #scene-tint.tint-rain { background: linear-gradient(180deg, rgba(56, 84, 118, 0.24), rgba(12, 20, 36, 0.42)); }
+  #scene-tint.tint-intimate { background: radial-gradient(circle at 50% 42%, rgba(244, 114, 182, 0.16), rgba(15, 10, 28, 0.62)); }
+  #scene-tint.tint-none { background: radial-gradient(ellipse at 50% 42%, transparent 48%, rgba(6, 9, 18, 0.46) 100%); }
+
+  #screen-flash {
+    position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 45;
+    transition: opacity 0.3s ease;
+  }
+
+  /* ===== HEROINE STAGE ===== */
+  #heroine-layer {
+    position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-end;
+    pointer-events: none; z-index: 10; overflow: hidden;
+  }
+  #heroine-rig {
+    position: relative; width: min(88vw, 520px); height: min(82dvh, 720px);
+    transform-origin: 50% 92%; opacity: 0; transform: translateY(22px) scale(0.98);
+    transition: opacity 0.55s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), filter 0.7s ease;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 88%, transparent 100%);
+  }
+  #heroine-rig.visible { opacity: 1; transform: translateY(0) scale(1); }
+  #heroine-breathe { width: 100%; height: 100%; transform-origin: 50% 92%; animation: breathe 4.6s ease-in-out infinite; }
+  #heroine-motion { width: 100%; height: 100%; transform-origin: 50% 92%; }
+  @keyframes breathe {
+    0%, 100% { transform: translateY(0) scaleY(1); }
+    50% { transform: translateY(-3px) scaleY(1.008); }
+  }
+  .sprite-img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; object-position: center bottom;
+    opacity: 0; transition: opacity 0.3s ease;
+    filter: drop-shadow(0 14px 26px rgba(6, 9, 20, 0.45));
+  }
+  .sprite-img.active { opacity: 1; }
+  .light-day { filter: brightness(1.02) saturate(1.03); }
+  .light-sunset { filter: brightness(0.96) saturate(1.12) sepia(0.14); }
+  .light-night { filter: brightness(0.88) contrast(1.05) saturate(0.95); }
+  .light-intimate { filter: brightness(0.95) saturate(1.08) drop-shadow(0 0 24px rgba(244, 114, 182, 0.3)); }
+
+  .motion-bounce { animation: mBounce 0.52s cubic-bezier(0.28, 0.84, 0.42, 1); }
+  @keyframes mBounce { 0%{transform:translateY(0)} 35%{transform:translateY(-14px)} 70%{transform:translateY(2px)} 100%{transform:translateY(0)} }
+  .motion-shake { animation: mShake 0.42s ease; }
+  @keyframes mShake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 55%{transform:translateX(7px)} 80%{transform:translateX(-4px)} }
+  .motion-shy { animation: mShy 1s ease; }
+  @keyframes mShy { 0%,100%{transform:rotate(0) translateY(0)} 35%{transform:rotate(-1.5deg) translateY(4px)} 70%{transform:rotate(1.4deg) translateY(2px)} }
+  .motion-zoom { animation: mZoom 0.6s ease forwards; }
+  @keyframes mZoom { 0%{transform:scale(1) translateY(0)} 100%{transform:scale(1.08) translateY(14px)} }
+  .motion-drop { animation: mDrop 0.65s ease; }
+  @keyframes mDrop { 0%{transform:translateY(0)} 50%{transform:translateY(11px)} 100%{transform:translateY(4px)} }
+
+  /* ===== ALWAYS-VISIBLE STATUS HUD (14 STAGES + 4 PARAMS) ===== */
+  #hud-panel {
+    position: absolute;
+    top: calc(6px + var(--safe-top));
+    left: calc(8px + var(--safe-left));
+    right: calc(8px + var(--safe-right));
+    max-width: 960px;
+    margin: 0 auto;
+    background: linear-gradient(180deg, rgba(10, 14, 26, 0.94), rgba(10, 14, 26, 0.84));
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+    padding: 8px 10px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    z-index: 25;
+    display: none;
+    flex-direction: column;
+    gap: 5px;
+    transition: opacity 0.28s ease;
+  }
+  #hud-panel.visible { display: flex; }
+
+  .hud-row-top {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 11px;
+  }
+  .hud-date {
+    padding: 2px 8px; border-radius: 999px;
+    background: rgba(245, 211, 140, 0.16); border: 1px solid rgba(245, 211, 140, 0.45);
+    color: var(--gold); font-weight: 700; letter-spacing: 0.03em;
+  }
+  .hud-place { color: var(--text-sub); font-weight: 600; }
+  .hud-call { color: var(--text-sub); font-size: 11px; }
+  .hud-call strong { color: var(--accent-soft); }
+
+  /* 14-Stage Heroine Feeling Banner */
+  .feeling-box {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 5px 9px; border-radius: 9px;
+    background: rgba(232, 122, 144, 0.14);
+    border: 1px solid rgba(247, 183, 196, 0.35);
+    transition: background 0.4s ease, border-color 0.4s ease;
+  }
+  .feeling-box.tier-hostile { background: rgba(239, 68, 68, 0.18); border-color: rgba(248, 113, 113, 0.45); }
+  .feeling-box.tier-neutral { background: rgba(148, 163, 184, 0.14); border-color: rgba(148, 163, 184, 0.35); }
+  .feeling-box.tier-friend { background: rgba(56, 189, 248, 0.15); border-color: rgba(125, 211, 252, 0.4); }
+  .feeling-box.tier-crush { background: rgba(232, 122, 144, 0.2); border-color: rgba(247, 183, 196, 0.5); }
+  .feeling-box.tier-lover { background: linear-gradient(90deg, rgba(244, 63, 94, 0.28), rgba(244, 114, 182, 0.26)); border-color: rgba(251, 113, 133, 0.65); }
+  .feeling-box.pulse { animation: stagePulse 0.65s ease; }
+  @keyframes stagePulse { 0%{transform:scale(1)} 40%{transform:scale(1.02)} 100%{transform:scale(1)} }
+
+  .feeling-stage {
+    font-size: 11px; font-weight: 800; color: #fff; letter-spacing: 0.03em; white-space: nowrap;
+  }
+  .feeling-thought {
+    font-size: 11px; color: #fce7f3; font-weight: 500; flex: 1; text-align: right; min-width: 140px;
+  }
+
+  /* 4 Parameter Bars */
+  .params-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+  }
+  .param-card {
+    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 7px; padding: 3px 6px;
+  }
+  .param-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10px; font-weight: 700; margin-bottom: 2px;
+  }
+  .param-track {
+    width: 100%; height: 4px; background: rgba(255, 255, 255, 0.14); border-radius: 999px; overflow: hidden;
+  }
+  .param-fill { height: 100%; border-radius: 999px; transition: width 0.45s ease; }
+  .c-aff { color: #fb7185; } .bg-aff { background: linear-gradient(90deg, #f43f5e, #fb7185); }
+  .c-tru { color: #7dd3fc; } .bg-tru { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+  .c-grd { color: #fbbf24; } .bg-grd { background: linear-gradient(90deg, #d97706, #fbbf24); }
+  .c-int { color: #f472b6; } .bg-int { background: linear-gradient(90deg, #db2777, #f472b6); }
+
+  /* Inventory Strip */
+  .inv-strip {
+    display: flex; align-items: center; gap: 5px; overflow-x: auto; padding-top: 1px;
+    scrollbar-width: none;
+  }
+  .inv-strip::-webkit-scrollbar { display: none; }
+  .inv-label { font-size: 10px; color: var(--text-sub); white-space: nowrap; }
+  .inv-item {
+    font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+    background: rgba(125, 211, 252, 0.14); border: 1px solid rgba(125, 211, 252, 0.35);
+    color: #e0f2fe; white-space: nowrap;
+  }
+  .inv-empty { font-size: 10px; color: rgba(183, 195, 220, 0.55); }
+
+  /* Floating Delta Popups */
+  #delta-stack {
+    position: absolute; top: calc(132px + var(--safe-top)); right: calc(14px + var(--safe-right));
+    display: flex; flex-direction: column; gap: 5px; align-items: flex-end;
+    z-index: 32; pointer-events: none;
+  }
+  .delta-pill {
+    padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    background: rgba(12, 18, 34, 0.92); border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    animation: deltaFloat 2.1s ease forwards;
+  }
+  .delta-up { color: #86efac; border-color: rgba(134, 239, 172, 0.45); }
+  .delta-down { color: #fca5a5; border-color: rgba(252, 165, 165, 0.45); }
+  .delta-item { color: #fde68a; border-color: rgba(253, 230, 138, 0.45); }
+  @keyframes deltaFloat {
+    0% { opacity: 0; transform: translateY(8px); }
+    15% { opacity: 1; transform: translateY(0); }
+    80% { opacity: 1; transform: translateY(-4px); }
+    100% { opacity: 0; transform: translateY(-16px); }
+  }
+
+  /* ===== DIALOGUE BOX ===== */
+  #dialogue-wrap {
+    position: absolute; left: 0; right: 0; bottom: calc(10px + var(--safe-bottom));
+    padding: 0 calc(10px + var(--safe-left)) 0 calc(10px + var(--safe-right));
+    display: none; justify-content: center; z-index: 22; transition: opacity 0.28s ease;
+  }
+  #dialogue-wrap.visible { display: flex; }
+
+  #dialogue-box {
+    width: min(96vw, 960px); min-height: 162px;
+    background: linear-gradient(180deg, rgba(13, 18, 32, 0.88), rgba(8, 12, 22, 0.96));
+    border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 16px;
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
+    overflow: hidden; cursor: pointer; display: flex; flex-direction: column;
+  }
+  #dialogue-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 8px 14px 7px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+  }
+  #speaker-badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 14px; font-weight: 700; color: var(--accent-soft);
+  }
+  #speaker-badge.narration { color: var(--text-sub); font-size: 12px; font-weight: 500; }
+  #speaker-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  #speaker-badge.narration #speaker-dot { display: none; }
+
+  .ctrl-bar { display: flex; gap: 5px; flex-wrap: wrap; }
+  .ctrl-btn {
+    border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06);
+    color: var(--text-main); font-size: 10px; font-weight: 700; padding: 4px 8px;
+    border-radius: 7px; cursor: pointer;
+  }
+  .ctrl-btn.active, .ctrl-btn:hover { background: rgba(232, 122, 144, 0.28); border-color: var(--accent-soft); }
+
+  #dialogue-body { padding: 12px 18px 16px; flex: 1; overflow-y: auto; max-height: 150px; }
+  #dialogue-text {
+    margin: 0; font-size: var(--dialogue-size); line-height: 1.75; letter-spacing: 0.02em;
+    color: var(--text-main); white-space: pre-wrap; word-break: break-word;
+  }
+  #next-caret {
+    display: inline-block; margin-left: 6px; color: var(--accent-soft); font-size: 12px;
+    opacity: 0; animation: caret 1.1s infinite;
+  }
+  #next-caret.show { opacity: 1; }
+  @keyframes caret { 0%,100%{opacity:0.95;transform:translateY(0)} 50%{opacity:0.3;transform:translateY(3px)} }
+
+  /* ===== CHOICES OVERLAY ===== */
+  #choices-overlay {
+    position: absolute; inset: 0; z-index: 28; display: none;
+    flex-direction: column; justify-content: center; align-items: center; gap: 9px;
+    padding: calc(136px + var(--safe-top)) 14px calc(180px + var(--safe-bottom));
+    background: rgba(5, 8, 16, 0.54); backdrop-filter: blur(3px); overflow-y: auto;
+  }
+  #choices-overlay.active { display: flex; }
+  #choice-prompt {
+    font-size: 13px; font-weight: 700; color: var(--gold); letter-spacing: 0.06em;
+    padding: 4px 14px; border-radius: 999px; background: rgba(10, 14, 26, 0.88);
+    border: 1px solid rgba(245, 211, 140, 0.4); margin-bottom: 2px; text-align: center;
+  }
+  .choice-btn {
+    width: min(94vw, 660px); padding: 12px 16px; border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: linear-gradient(135deg, rgba(16, 22, 40, 0.94), rgba(28, 20, 42, 0.94));
+    color: #fff; font-size: 14px; font-weight: 600; line-height: 1.45; text-align: left;
+    cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45); transition: transform 0.16s ease, border-color 0.16s ease;
+  }
+  .choice-btn:hover, .choice-btn:active {
+    transform: translateY(-1px); border-color: var(--accent-soft);
+    background: linear-gradient(135deg, rgba(232, 122, 144, 0.34), rgba(34, 22, 50, 0.96));
+  }
+  .choice-btn.item-choice {
+    border-color: rgba(245, 211, 140, 0.55);
+    background: linear-gradient(135deg, rgba(44, 34, 18, 0.94), rgba(24, 20, 38, 0.94));
+  }
+  .choice-btn.locked {
+    opacity: 0.52; cursor: not-allowed; border-style: dashed;
+  }
+  .choice-tag {
+    font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1); color: var(--gold); white-space: nowrap; flex-shrink: 0;
+  }
+
+  /* ===== TITLE SCREEN ===== */
+  #title-screen {
+    position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: space-between;
+    padding: calc(26px + var(--safe-top)) calc(20px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left));
+    background: linear-gradient(180deg, rgba(8, 12, 24, 0.72) 0%, rgba(8, 12, 24, 0.28) 46%, rgba(8, 12, 24, 0.92) 100%);
+    transition: opacity 0.55s ease;
+  }
+  #title-screen.hidden { opacity: 0; pointer-events: none; }
+  .title-tag {
+    display: inline-block; padding: 4px 12px; border-radius: 999px;
+    background: rgba(232, 122, 144, 0.22); border: 1px solid rgba(247, 183, 196, 0.45);
+    color: var(--accent-soft); font-size: 11px; letter-spacing: 0.12em; margin-bottom: 10px;
+  }
+  .title-main {
+    margin: 0; font-size: clamp(28px, 6vw, 48px); font-weight: 800; letter-spacing: 0.06em;
+    background: linear-gradient(180deg, #fff 0%, #f7d8e3 65%, #e8a4b8 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.65));
+  }
+  .title-sub { margin: 8px 0 0; font-size: 14px; color: var(--text-sub); letter-spacing: 0.1em; }
+  .title-menu { display: flex; flex-direction: column; gap: 9px; width: min(100%, 340px); }
+  .menu-btn {
+    padding: 13px 18px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(13, 18, 34, 0.84); color: #fff; font-size: 14px; font-weight: 700;
+    letter-spacing: 0.06em; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+    backdrop-filter: blur(12px);
+  }
+  .menu-btn.primary {
+    background: linear-gradient(135deg, rgba(232, 122, 144, 0.92), rgba(168, 72, 108, 0.95));
+    border-color: rgba(255, 218, 226, 0.55); box-shadow: 0 10px 24px rgba(232, 122, 144, 0.34);
+  }
+  .menu-btn span.small { font-size: 10px; opacity: 0.8; font-weight: 500; }
+
+  /* ===== MODALS & ENDING ===== */
+  .modal-backdrop {
+    position: absolute; inset: 0; z-index: 60; display: none; justify-content: center; align-items: center;
+    padding: calc(14px + var(--safe-top)) 12px calc(14px + var(--safe-bottom));
+    background: rgba(5, 8, 16, 0.78); backdrop-filter: blur(10px);
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    width: min(94vw, 680px); max-height: 84dvh; background: rgba(13, 18, 34, 0.97);
+    border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 16px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 13px 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .modal-head h2 { margin: 0; font-size: 16px; }
+  .close-btn { border: none; background: rgba(255, 255, 255, 0.12); color: #fff; width: 32px; height: 32px; border-radius: 50%; font-size: 17px; cursor: pointer; }
+  .modal-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+
+  .slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 9px; }
+  .slot-card {
+    padding: 11px 13px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04); cursor: pointer;
+  }
+  .slot-card:hover { border-color: var(--accent-soft); background: rgba(232, 122, 144, 0.14); }
+  .slot-title { font-size: 12px; font-weight: 700; color: var(--accent-soft); margin-bottom: 3px; }
+  .slot-preview { font-size: 11px; color: var(--text-sub); line-height: 1.45; }
+
+  .log-item { padding: 9px 11px; border-radius: 9px; background: rgba(255, 255, 255, 0.04); border-left: 3px solid var(--accent); }
+  .log-speaker { font-size: 11px; font-weight: 700; color: var(--accent-soft); margin-bottom: 3px; }
+  .log-text { font-size: 13px; line-height: 1.6; }
+
+  .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 7px; }
+  .asset-chip {
+    padding: 6px 9px; border-radius: 8px; font-size: 11px;
+    border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04);
+    display: flex; justify-content: space-between; gap: 6px;
+  }
+  .asset-chip.ok { border-color: rgba(114, 224, 168, 0.45); background: rgba(114, 224, 168, 0.1); color: #bbf7d0; }
+
+  .name-input {
+    width: 100%; padding: 11px 13px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.07); color: #fff; font-size: 15px; outline: none;
+  }
+  .pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill-opt {
+    padding: 6px 11px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.05); color: #fff; font-size: 12px; cursor: pointer;
+  }
+  .pill-opt.active { background: var(--accent); border-color: var(--accent-soft); }
+
+  .ending-card { padding: 11px 13px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04); }
+  .ending-card.unlocked { border-color: rgba(245, 211, 140, 0.45); background: rgba(245, 211, 140, 0.08); }
+
+  #ending-overlay {
+    position: absolute; inset: 0; z-index: 50; display: none; flex-direction: column;
+    justify-content: center; align-items: center; text-align: center; padding: 26px;
+    background: radial-gradient(circle at center, rgba(20, 24, 42, 0.85), rgba(6, 8, 16, 0.97));
+    backdrop-filter: blur(12px);
+  }
+  #ending-overlay.open { display: flex; }
+  #ending-badge { font-size: 12px; letter-spacing: 0.2em; color: var(--gold); margin-bottom: 8px; }
+  #ending-title { font-size: clamp(24px, 5vw, 38px); margin: 0 0 10px; }
+  #ending-subtitle { font-size: 14px; color: var(--text-sub); max-width: 500px; line-height: 1.75; margin-bottom: 18px; }
+  #ending-letter {
+    display: none; width: min(92vw, 480px); max-height: 220px; overflow-y: auto;
+    background: #fbf6ea; color: #2d241c; border-radius: 10px; padding: 16px 18px;
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 13px; line-height: 1.85;
+    text-align: left; border: 1px solid #d4af37; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    margin-bottom: 18px; white-space: pre-wrap;
+  }
+
+  #toast {
+    position: absolute; bottom: calc(185px + var(--safe-bottom)); left: 50%;
+    transform: translateX(-50%) translateY(8px); padding: 7px 16px; border-radius: 999px;
+    background: rgba(14, 20, 36, 0.95); border: 1px solid var(--accent-soft); color: #fff;
+    font-size: 12px; opacity: 0; pointer-events: none; z-index: 65; transition: all 0.25s ease;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  #ui-hidden-hint {
+    position: absolute; bottom: calc(18px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
+    padding: 7px 14px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: #fff;
+    font-size: 12px; display: none; z-index: 35; cursor: pointer;
+  }
+  .ui-hidden #hud-panel, .ui-hidden #dialogue-wrap { opacity: 0; pointer-events: none; }
+  .ui-hidden #ui-hidden-hint { display: block; }
+
+  @media (max-width: 600px) {
+    .params-grid { grid-template-columns: repeat(2, 1fr); }
+    .feeling-thought { text-align: left; font-size: 10.5px; }
+    #heroine-rig { width: min(96vw, 440px); height: min(72dvh, 580px); margin-bottom: 126px; }
+    #dialogue-box { min-height: 152px; }
+    #delta-stack { top: calc(158px + var(--safe-top)); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Backgrounds -->
+  <div id="bg-stage">
+    <div id="bg-a" class="bg-layer active"></div>
+    <div id="bg-b" class="bg-layer"></div>
+  </div>
+  <canvas id="fx-canvas"></canvas>
+  <div id="scene-tint" class="tint-none"></div>
+  <div id="screen-flash"></div>
+
+  <!-- Heroine Stage -->
+  <div id="heroine-layer">
+    <div id="heroine-rig" class="light-day">
+      <div id="heroine-breathe">
+        <div id="heroine-motion">
+          <img class="sprite-img active" data-sprite="neutral" alt="天宮 栞">
+          <img class="sprite-img" data-sprite="happy" alt="天宮 栞">
+          <img class="sprite-img" data-sprite="angry" alt="天宮 栞">
+          <img class="sprite-img" data-sprite="sad" alt="天宮 栞">
+          <img class="sprite-img" data-sprite="blush" alt="天宮 栞">
+          <img class="sprite-img" data-sprite="surprised" alt="天宮 栞">
+          <img class="sprite-img" data-sprite="intimate" alt="天宮 栞">
+          <img class="sprite-img" data-sprite="bedroom_blush" alt="天宮 栞">
+          <img class="sprite-img" data-sprite="cultural_apron" alt="天宮 栞">
+          <img class="sprite-img" data-sprite="casual_shy" alt="天宮 栞">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Always-Visible HUD (14 Feelings + 4 Parameters + Inventory) -->
+  <div id="hud-panel">
+    <div class="hud-row-top">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span id="hud-date" class="hud-date">5月12日 放課後</span>
+        <span id="hud-place" class="hud-place">誰もいない教室</span>
+      </div>
+      <div class="hud-call">栞からの呼び方: <strong id="hud-callsign">あなた（他人）</strong></div>
+    </div>
+
+    <div id="feeling-box" class="feeling-box tier-hostile">
+      <span id="feeling-stage" class="feeling-stage">Lv.2【完全警戒】</span>
+      <span id="feeling-thought" class="feeling-thought">「何なのこの人…ちょっと距離感が怖い」</span>
+    </div>
+
+    <div class="params-grid">
+      <div class="param-card">
+        <div class="param-head"><span class="c-aff">好感度</span><span id="v-aff" class="c-aff">5</span></div>
+        <div class="param-track"><div id="b-aff" class="param-fill bg-aff" style="width:5%"></div></div>
+      </div>
+      <div class="param-card">
+        <div class="param-head"><span class="c-tru">信頼度</span><span id="v-tru" class="c-tru">5</span></div>
+        <div class="param-track"><div id="b-tru" class="param-fill bg-tru" style="width:5%"></div></div>
+      </div>
+      <div class="param-card">
+        <div class="param-head"><span class="c-grd">警戒度</span><span id="v-grd" class="c-grd">75</span></div>
+        <div class="param-track"><div id="b-grd" class="param-fill bg-grd" style="width:75%"></div></div>
+      </div>
+      <div class="param-card">
+        <div class="param-head"><span class="c-int">ときめき</span><span id="v-int" class="c-int">0</span></div>
+        <div class="param-track"><div id="b-int" class="param-fill bg-int" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="inv-strip" id="inv-strip">
+      <span class="inv-label">所持品:</span>
+      <span class="inv-empty">なし</span>
+    </div>
+  </div>
+
+  <!-- Floating Parameter Change Popups -->
+  <div id="delta-stack"></div>
+
+  <!-- Choices Overlay -->
+  <div id="choices-overlay"></div>
+
+  <!-- Dialogue Window -->
+  <div id="dialogue-wrap">
+    <div id="dialogue-box" role="button" tabindex="0">
+      <div id="dialogue-header">
+        <div id="speaker-badge"><span id="speaker-dot"></span><span id="speaker-name">天宮 栞</span></div>
+        <div class="ctrl-bar" id="ctrl-bar">
+          <button class="ctrl-btn" id="btn-auto" type="button">AUTO</button>
+          <button class="ctrl-btn" id="btn-log" type="button">LOG</button>
+          <button class="ctrl-btn" id="btn-save" type="button">SAVE</button>
+          <button class="ctrl-btn" id="btn-load" type="button">LOAD</button>
+          <button class="ctrl-btn" id="btn-hide" type="button">HIDE</button>
+          <button class="ctrl-btn" id="btn-config" type="button">設定</button>
+          <button class="ctrl-btn" id="btn-title" type="button">TITLE</button>
+        </div>
+      </div>
+      <div id="dialogue-body">
+        <p id="dialogue-text"></p><span id="next-caret">▼</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="ui-hidden-hint">画面をタップしてUIを再表示</div>
+  <div id="toast"></div>
+
+  <!-- Title Screen -->
+  <div id="title-screen">
+    <div>
+      <div class="title-tag">COMPLETE EDITION / 14感情段階＆年間イベント</div>
+      <h1 class="title-main">星影のラブレター</h1>
+      <p class="title-sub">〜初対面から、永遠の約束へ〜</p>
+    </div>
+    <div class="title-menu">
+      <button class="menu-btn primary" id="title-new" type="button">はじめから <span class="small">NEW GAME</span></button>
+      <button class="menu-btn" id="title-load" type="button">つづきから <span class="small">LOAD</span></button>
+      <button class="menu-btn" id="title-gallery" type="button">エンディング＆立ち絵確認 <span class="small">GALLERY</span></button>
+      <button class="menu-btn" id="title-config" type="button">環境設定＆画像読み込み診断 <span class="small">SETTINGS</span></button>
+    </div>
+  </div>
+
+  <!-- Ending Overlay -->
+  <div id="ending-overlay">
+    <div id="ending-badge">TRUE END</div>
+    <h2 id="ending-title">永遠の約束</h2>
+    <p id="ending-subtitle"></p>
+    <div id="ending-letter"></div>
+    <div class="pill-group" style="justify-content:center;">
+      <button class="menu-btn primary" id="end-to-title" type="button" style="min-width:170px;justify-content:center;">タイトルへ戻る</button>
+      <button class="menu-btn" id="end-to-gallery" type="button" style="min-width:170px;justify-content:center;">エンディング一覧</button>
+    </div>
+  </div>
+
+  <!-- General Modal -->
+  <div class="modal-backdrop" id="modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title">メニュー</h2>
+        <button class="close-btn" id="modal-close" type="button">×</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const PREFIX = 'hoshikage_v5_';
+  const store = {
+    get(k, d = null) { try { const v = localStorage.getItem(PREFIX + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(PREFIX + k, JSON.stringify(v)); } catch {} }
+  };
+
+  /* ===== 14-STAGE HEROINE FEELING EVALUATOR ===== */
+  const FEELING_STAGES = [
+    { lv: 1,  label: 'Lv.1【拒絶・嫌悪】',         thought: '「関わりたくない…もう話しかけないで」',       call: 'あなた（避けられている）', tier: 'tier-hostile' },
+    { lv: 2,  label: 'Lv.2【完全警戒】',           thought: '「何なのこの人…ちょっと距離感が怖い」',       call: 'あなた（警戒中）',         tier: 'tier-hostile' },
+    { lv: 3,  label: 'Lv.3【よそよそしい他人】',   thought: '「同じ学校の、よく知らない人」',             call: '〇〇さん（硬い敬語）',     tier: 'tier-neutral' },
+    { lv: 4,  label: 'Lv.4【封筒の拾い主】',       thought: '「怪しい人ではなさそう…かな」',             call: '〇〇さん（丁寧語）',       tier: 'tier-neutral' },
+    { lv: 5,  label: 'Lv.5【少し気になる顔見知り】', thought: '「顔と名前は、ちゃんと覚えたよ」',         call: '〇〇くん（敬語）',         tier: 'tier-neutral' },
+    { lv: 6,  label: 'Lv.6【普通の話し相手】',     thought: '「意外と落ち着いて話せるかも」',             call: '〇〇くん（少し柔らかい）', tier: 'tier-friend' },
+    { lv: 7,  label: 'Lv.7【気の置けない知人】',   thought: '「一緒にいると少し気が楽になる」',           call: '〇〇くん（半タメ口）',     tier: 'tier-friend' },
+    { lv: 8,  label: 'Lv.8【信頼できる友人】',     thought: '「弱音くらいなら見せてもいいかな」',         call: '〇〇くん（タメ口）',       tier: 'tier-friend' },
+    { lv: 9,  label: 'Lv.9【大切な親友】',         thought: '「隣にいると、すごくホッとするんだ」',       call: '〇〇（親しい呼び方）',     tier: 'tier-friend' },
+    { lv: 10, label: 'Lv.10【友達以上の意識】',    thought: '「これって…ただの友達じゃないよね？」',       call: '〇〇（少し照れ）',         tier: 'tier-crush' },
+    { lv: 11, label: 'Lv.11【揺れる恋心】',        thought: '「他の子と話してると胸がざわつく…」',       call: '〇〇（意識中）',           tier: 'tier-crush' },
+    { lv: 12, label: 'Lv.12【恋慕・特別な人】',    thought: '「ずっと隣にいてほしい。言えたらいいのに」', call: '〇〇（恋心MAX）',          tier: 'tier-crush' },
+    { lv: 13, label: 'Lv.13【恋人・大好きな人】',  thought: '「私の恋人。触れられると胸が熱い…」',       call: '〇〇♡（恋人）',            tier: 'tier-lover' },
+    { lv: 14, label: 'Lv.14【最愛・すべてを預ける】', thought: '「今夜は離さないで…全部、あなたのもの」', call: '〇〇♡（最愛）',            tier: 'tier-lover' }
+  ];
+
+  function computeFeelingStage(st) {
+    if (st.flags.intimateClimax) return FEELING_STAGES[13];
+    if (st.flags.isLover) return FEELING_STAGES[12];
+    if (st.guard >= 85 || st.affinity <= 2) return FEELING_STAGES[0];
+    if (st.guard >= 70) return FEELING_STAGES[1];
+    if (st.affinity < 14 || st.guard >= 58) return FEELING_STAGES[2];
+    if (st.affinity < 24 || st.guard >= 48) return FEELING_STAGES[3];
+    if (st.affinity < 34 || st.guard >= 40) return FEELING_STAGES[4];
+    if (st.affinity < 44) return FEELING_STAGES[5];
+    if (st.affinity < 54) return FEELING_STAGES[6];
+    if (st.affinity < 62 || st.trust < 48) return FEELING_STAGES[7];
+    if (st.affinity < 70 || st.intimacy < 35) return FEELING_STAGES[8];
+    if (st.affinity < 78 || st.intimacy < 48) return FEELING_STAGES[9];
+    if (st.affinity < 86 || st.intimacy < 60) return FEELING_STAGES[10];
+    return FEELING_STAGES[11];
+  }
+
+  /* ===== ASSET LOADER WITH AUTO FALLBACK & WHITE-BG TRANSPARENCY ===== */
+  const SPRITE_KEYS = ['neutral','happy','angry','sad','blush','surprised','intimate','bedroom_blush','cultural_apron','casual_shy'];
+  const SPRITE_FALLBACK = {
+    intimate: 'blush',
+    bedroom_blush: 'blush',
+    cultural_apron: 'happy',
+    casual_shy: 'blush'
+  };
+  const BG_KEYS = ['classroom','rooftop','observatory','festival','entrance_rain','riverside','cultural_prep','inn_room','bedroom_night'];
+  const BG_FALLBACK = {
+    cultural_prep: 'classroom',
+    inn_room: 'observatory',
+    bedroom_night: 'observatory'
+  };
+  const BG_GRADIENTS = {
+    classroom: 'linear-gradient(160deg,#3a2d36,#1d2238)',
+    rooftop: 'linear-gradient(180deg,#2a2146,#b85d52,#f4b276)',
+    observatory: 'linear-gradient(180deg,#060b1d,#142552)',
+    festival: 'linear-gradient(180deg,#111024,#3a1e38)',
+    entrance_rain: 'linear-gradient(180deg,#273447,#506073)',
+    riverside: 'linear-gradient(180deg,#1f234a,#9b5968,#eab082)',
+    cultural_prep: 'linear-gradient(160deg,#51352b,#221d33)',
+    inn_room: 'linear-gradient(180deg,#1c1620,#382924)',
+    bedroom_night: 'linear-gradient(180deg,#141126,#2d1c33)'
+  };
+
+  const assetStatus = { sprites: {}, bgs: {} };
+  const spriteSrcMap = {};
+  const bgSrcMap = {};
+  let activeBgLayer = 'a';
+  let currentBgKey = '';
+  let currentSpriteKey = null;
+
+  function loadFirst(base, exts) {
+    return new Promise((resolve) => {
+      let i = 0;
+      const next = () => {
+        if (i >= exts.length) return resolve(null);
+        const url = `${base}.${exts[i++]}`;
+        const img = new Image();
+        img.onload = () => resolve({ img, url });
+        img.onerror = next;
+        img.src = url;
+      };
+      next();
+    });
+  }
+
+  function removeOuterWhiteBg(img, fallbackUrl) {
+    try {
+      const w = img.naturalWidth, h = img.naturalHeight;
+      if (!w || !h) return fallbackUrl;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      const id = ctx.getImageData(0, 0, w, h);
+      const d = id.data;
+      const corners = [(2*w+2)*4, (2*w+w-3)*4, ((h-3)*w+2)*4, ((h-3)*w+w-3)*4];
+      let hasAlpha = false, isWhite = true;
+      for (const idx of corners) {
+        if (d[idx+3] < 235) hasAlpha = true;
+        if (d[idx] < 235 || d[idx+1] < 235 || d[idx+2] < 235) isWhite = false;
+      }
+      if (hasAlpha || !isWhite) return fallbackUrl;
+
+      const vis = new Uint8Array(w*h), mask = new Uint8Array(w*h), q = new Int32Array(w*h);
+      let head = 0, tail = 0;
+      const nearW = (p) => {
+        const i = p*4, r = d[i], g = d[i+1], b = d[i+2];
+        const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+        return r > 228 && g > 228 && b > 228 && (mx - mn) < 26;
+      };
+      const seed = (x,y) => { const p = y*w+x; if (!vis[p] && nearW(p)) { vis[p]=1; mask[p]=1; q[tail++]=p; } };
+      for (let x=0; x<w; x++) { seed(x,0); seed(x,h-1); }
+      for (let y=0; y<h; y++) { seed(0,y); seed(w-1,y); }
+      while (head < tail) {
+        const p = q[head++], x = p % w, y = (p - x) / w;
+        if (x>0) { const np=p-1; if(!vis[np]&&nearW(np)){vis[np]=1;mask[np]=1;q[tail++]=np;} }
+        if (x+1<w) { const np=p+1; if(!vis[np]&&nearW(np)){vis[np]=1;mask[np]=1;q[tail++]=np;} }
+        if (y>0) { const np=p-w; if(!vis[np]&&nearW(np)){vis[np]=1;mask[np]=1;q[tail++]=np;} }
+        if (y+1<h) { const np=p+w; if(!vis[np]&&nearW(np)){vis[np]=1;mask[np]=1;q[tail++]=np;} }
+      }
+      for (let p=0; p<w*h; p++) {
+        if (mask[p]) { d[p*4+3] = 0; }
+        else {
+          const x = p % w, y = (p - x) / w;
+          if ((x>0&&mask[p-1])||(x+1<w&&mask[p+1])||(y>0&&mask[p-w])||(y+1<h&&mask[p+w])) {
+            const i = p*4, lum = (d[i]+d[i+1]+d[i+2])/3;
+            if (lum > 205) d[i+3] = Math.max(0, Math.round((255 - lum) * 4.5));
+          }
+        }
+      }
+      ctx.putImageData(id, 0, 0);
+      return c.toDataURL('image/png');
+    } catch { return fallbackUrl; }
+  }
+
+  function applyLoadedSprites() {
+    const baseFallback = spriteSrcMap.neutral || Object.values(spriteSrcMap)[0] || '';
+    SPRITE_KEYS.forEach((k) => {
+      const el = document.querySelector(`.sprite-img[data-sprite="${k}"]`);
+      if (!el) return;
+      const fbKey = SPRITE_FALLBACK[k];
+      const src = spriteSrcMap[k] || (fbKey && spriteSrcMap[fbKey]) || baseFallback;
+      if (src) el.src = src;
+    });
+  }
+
+  (function probeAssets() {
+    SPRITE_KEYS.forEach((k) => {
+      assetStatus.sprites[k] = false;
+      loadFirst(`./assets/sprite_${k}`, ['png','PNG','jpg','JPG','jpeg','JPEG','webp']).then((res) => {
+        if (!res) return;
+        assetStatus.sprites[k] = res.url;
+        spriteSrcMap[k] = removeOuterWhiteBg(res.img, res.url);
+        applyLoadedSprites();
+      });
+    });
+    BG_KEYS.forEach((k) => {
+      assetStatus.bgs[k] = false;
+      loadFirst(`./assets/bg_${k}`, ['jpeg','JPEG','jpg','JPG','png','PNG','webp']).then((res) => {
+        if (!res) return;
+        assetStatus.bgs[k] = res.url;
+        bgSrcMap[k] = res.url;
+        if (currentBgKey === k || BG_FALLBACK[currentBgKey] === k) renderBg(currentBgKey, true);
+      });
+    });
+  })();
+
+  /* ===== PARTICLES ===== */
+  const fxCanvas = document.getElementById('fx-canvas');
+  const fxCtx = fxCanvas.getContext('2d');
+  let pType = 'stars', particles = [];
+  function resizeFx() { fxCanvas.width = window.innerWidth; fxCanvas.height = window.innerHeight; }
+  window.addEventListener('resize', resizeFx); resizeFx();
+  function setParticles(type) {
+    pType = type; particles = [];
+    const n = type === 'rain' ? 105 : type === 'snow' ? 68 : type === 'stars' ? 70 : 34;
+    for (let i=0; i<n; i++) {
+      particles.push({
+        x: Math.random()*fxCanvas.width, y: Math.random()*fxCanvas.height,
+        r: Math.random()*2.3 + 1, vy: type==='rain' ? Math.random()*9+11 : type==='snow' ? Math.random()*1.6+0.7 : Math.random()*0.7+0.2,
+        a: Math.random()*0.65+0.2, ph: Math.random()*Math.PI*2
+      });
+    }
+  }
+  setParticles('stars');
+  (function loopFx() {
+    fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);
+    for (const p of particles) {
+      p.ph += 0.024;
+      if (pType === 'rain') {
+        p.x -= 2; p.y += p.vy;
+        if (p.y > fxCanvas.height) { p.y = -20; p.x = Math.random()*(fxCanvas.width+120); }
+        fxCtx.strokeStyle = `rgba(210,232,250,${p.a*0.65})`; fxCtx.lineWidth = 1.1;
+        fxCtx.beginPath(); fxCtx.moveTo(p.x,p.y); fxCtx.lineTo(p.x-4,p.y+18); fxCtx.stroke();
+      } else if (pType === 'snow') {
+        p.x += Math.sin(p.ph)*0.8; p.y += p.vy;
+        if (p.y > fxCanvas.height) { p.y = -10; p.x = Math.random()*fxCanvas.width; }
+        fxCtx.fillStyle = `rgba(255,255,255,${p.a*0.85})`;
+        fxCtx.beginPath(); fxCtx.arc(p.x,p.y,p.r*1.1,0,Math.PI*2); fxCtx.fill();
+      } else if (pType === 'stars') {
+        const tw = 0.3 + Math.abs(Math.sin(p.ph))*0.7;
+        fxCtx.fillStyle = `rgba(255,250,226,${tw*p.a})`;
+        fxCtx.beginPath(); fxCtx.arc(p.x,p.y*0.65,p.r*0.85,0,Math.PI*2); fxCtx.fill();
+      } else if (pType === 'fireflies') {
+        p.x += Math.sin(p.ph)*0.6; p.y -= p.vy*0.5;
+        if (p.y < -10) { p.y = fxCanvas.height+10; p.x = Math.random()*fxCanvas.width; }
+        fxCtx.fillStyle = `rgba(255,222,130,${(0.4+Math.abs(Math.sin(p.ph*1.3))*0.6)*p.a})`;
+        fxCtx.beginPath(); fxCtx.arc(p.x,p.y,p.r*1.35,0,Math.PI*2); fxCtx.fill();
+      } else {
+        p.x += Math.sin(p.ph)*0.35; p.y -= p.vy*0.25;
+        if (p.y < -10) { p.y = fxCanvas.height+10; p.x = Math.random()*fxCanvas.width; }
+        fxCtx.fillStyle = `rgba(255,238,204,${p.a*0.45})`;
+        fxCtx.beginPath(); fxCtx.arc(p.x,p.y,p.r,0,Math.PI*2); fxCtx.fill();
+      }
+    }
+    requestAnimationFrame(loopFx);
+  })();
+
+  /* ===== BUILT-IN WEB AUDIO SYNTH ===== */
+  const sound = {
+    ctx: null, timer: null, mood: null, bgmVol: 0.4, seVol: 0.6,
+    unlock() {
+      if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(()=>{});
+    },
+    se(type) {
+      if (this.seVol <= 0) return; this.unlock(); if (!this.ctx) return;
+      const now = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.connect(g); g.connect(this.ctx.destination);
+      if (type === 'choice') {
+        o.type = 'triangle'; o.frequency.setValueAtTime(587, now); o.frequency.setValueAtTime(880, now+0.06);
+        g.gain.setValueAtTime(0.1*this.seVol, now); g.gain.exponentialRampToValueAtTime(0.001, now+0.2);
+        o.start(now); o.stop(now+0.22);
+      } else if (type === 'chime') {
+        o.type = 'sine'; o.frequency.setValueAtTime(659, now); o.frequency.setValueAtTime(987, now+0.1);
+        g.gain.setValueAtTime(0.1*this.seVol, now); g.gain.exponentialRampToValueAtTime(0.001, now+0.45);
+        o.start(now); o.stop(now+0.47);
+      } else {
+        o.type = 'sine'; o.frequency.setValueAtTime(720, now); o.frequency.exponentialRampToValueAtTime(520, now+0.05);
+        g.gain.setValueAtTime(0.07*this.seVol, now); g.gain.exponentialRampToValueAtTime(0.001, now+0.06);
+        o.start(now); o.stop(now+0.065);
+      }
+    },
+    bgm(mood) {
+      if (this.mood === mood && this.timer) return;
+      this.stop(); this.mood = mood;
+      if (this.bgmVol <= 0) return; this.unlock(); if (!this.ctx) return;
+      const sets = {
+        daily: [[261.6,329.6,392],[220,261.6,329.6],[174.6,220,261.6],[196,246.9,293.7]],
+        sunset: [[220,261.6,329.6],[174.6,220,261.6],[196,246.9,293.7],[164.8,196,246.9]],
+        night: [[293.7,370,440],[246.9,293.7,370],[196,246.9,293.7],[220,277.2,329.6]],
+        intimate: [[220,277.2,329.6],[196,246.9,293.7],[174.6,220,261.6],[164.8,207.6,246.9]]
+      };
+      const ch = sets[mood] || sets.daily; let step = 0;
+      const play = () => {
+        if (!this.ctx || this.bgmVol <= 0) return;
+        const now = this.ctx.currentTime;
+        ch[step++ % ch.length].forEach((f, idx) => {
+          const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.type = idx === 0 ? 'sine' : 'triangle';
+          o.frequency.setValueAtTime(f, now + idx*0.14);
+          g.gain.setValueAtTime(0.0001, now + idx*0.14);
+          g.gain.linearRampToValueAtTime(0.03*this.bgmVol, now + idx*0.14 + 0.35);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + idx*0.14 + 2.4);
+          o.connect(g); g.connect(this.ctx.destination);
+          o.start(now + idx*0.14); o.stop(now + idx*0.14 + 2.5);
+        });
+      };
+      play(); this.timer = setInterval(play, 2600);
+    },
+    stop() { if (this.timer) { clearInterval(this.timer); this.timer = null; } }
+  };
+
+  /* ===== ENDINGS ===== */
+  const ENDINGS = [
+    {
+      id: 'secret_true', tier: 'SECRET TRUE END（恋人・親密ルート）',
+      title: '星影のラブレター、永遠の約束',
+      subtitle: '初対面の高い壁を一歩ずつ越え、文化祭も修学旅行も乗り越えたふたり。聖夜のぬくもりの中で、あの日拾った白い封筒の真実が結ばれる。',
+      hint: '好感度75+・信頼度65+・警戒度20以下・ときめき60+で告白成功し、恋人後の夜の親密イベントを完走する',
+      letter: '拝啓 {name}へ\n\n5月の放課後、教室であなたがこの封筒を拾ってくれたとき、私は本当にびっくりして、つい冷たくしてしまいました。\nあの頃は、誰にも本音を見せられなくて、いつも壁を作っていたから。\n\nでも、図書室や体育祭、文化祭の準備でハシゴを支えてくれたときも、京都の夜も、あなたは一度も私を雑に扱わなかった。\nいつの間にか、この封筒を渡したい相手は最初からあなただったんだって気づきました。\n\n今夜はそばにいてくれてありがとう。明日からも、ずっと恋人として隣にいさせてね。\n\n天宮 栞'
+    },
+    {
+      id: 'bittersweet', tier: 'BITTERSWEET END（告白失敗・友達以上恋人未満）',
+      title: '届かなかったあと一歩',
+      subtitle: '距離は縮まったものの、恋人として踏み込むには確信が足りなかった。淡い余韻を残したまま、冬休みが始まる。（※恋人イベント・親密パートは未発生）',
+      hint: '好感度50〜74、または信頼・ときめき・警戒条件のいずれかが足りずに告白する',
+      letter: '{name}へ\n\n告白してくれて、ありがとう。すごく嬉しかったのに、すぐ頷けなくてごめんなさい。\nあなたと過ごした文化祭や修学旅行は本当に楽しかったけど、まだ「恋人」になる勇気が私には足りなかったみたいです。\n\nもう少しだけ、今のまま隣で笑っていられたら嬉しいです。\n\n天宮 栞'
+    },
+    {
+      id: 'friend', tier: 'FRIEND END（親友着地）',
+      title: '気楽で大切な相棒',
+      subtitle: '恋人にはならず、何でも話せる一番の友達として歩むことを選んだふたり。悪くない結末だが、心の奥に少しだけ未練も残る。（※恋人イベントなし）',
+      hint: '告白を控えて「友達でいたい」を選ぶ、または好感度45以上で信頼重視のまま終える',
+      letter: '{name}へ\n\nあのときは驚いたけど、なんだかんだ一番気楽に話せるのはあなただよ。\nこれからもテスト前とか、文化祭の打ち上げとか、気軽に誘ってね。良い相棒でいよう！\n\n栞'
+    },
+    {
+      id: 'stranger', tier: 'STRANGER END（疎遠・他人のまま）',
+      title: '壁の向こう側のまま',
+      subtitle: '警戒心を解ききれず、季節が過ぎても「同じ学校のちょっと話す人」以上の関係になれなかった。（※恋人イベントなし）',
+      hint: '好感度49未満、または警戒度が高いままクリスマスを迎える',
+      letter: null
+    },
+    {
+      id: 'bad', tier: 'BAD END（関係破綻・拒絶）',
+      title: '二度と交わらない視線',
+      subtitle: 'デリカシーのない言動や無理な距離詰めで完全に信用を失い、天宮栞はあなたの前から姿を消した。（※恋人イベントなし）',
+      hint: '警戒度が高すぎる状態、または告白の場で無神経な選択肢を選ぶ',
+      letter: null
+    }
+  ];
+
+  /* ===== STORY SCENES (PROLOGUE -> EXPLORE x2 -> SPORTS -> FESTIVAL -> CULTURAL PREP -> SCHOOL TRIP -> CHRISTMAS GATE -> LOVER INTIMATE) ===== */
+  const STORY = {
+    prologue: [
+      { date:'5月12日 放課後', place:'誰もいない教室', bg:'classroom', tint:'tint-sunset', light:'light-sunset', particle:'dust', bgm:'daily', sprite:null,
+        text:'5月中旬、放課後の空き教室。忘れ物を取りに戻った俺は、窓際の床に落ちている一通の白い封筒を拾い上げた。' },
+      { text:'宛名はない。ただ、封のところに小さな銀色の三日月シールが丁寧に貼られている。' },
+      { speaker:'？？？', sprite:'neutral', motion:'none',
+        text:'「……あの。それ、私のなんですけど」' },
+      { speaker:'', sprite:'neutral',
+        text:'入り口に立っていたのは、別のクラスの女子生徒――確か、天宮栞（あまみや しおり）だ。話したことは一度もない。' },
+      { speaker:'天宮 栞', sprite:'angry', motion:'shake',
+        text:'「中身、開けてませんよね？ ……初対面の人に勝手に触れられるの、あまり気分良くないんですけど」' },
+      { speaker:'', text:'完全に警戒されている。初対面のここで距離感を誤れば、二度とまともに話してくれないだろう。',
+        choice: {
+          prompt:'初対面の天宮栞へ、どう対応する？',
+          options:[
+            { text:'「ごめん、落ちてたから拾っただけ。中身は見てないよ」と丁寧に差し出す', next:'p_honest', fx:{ affinity:10, trust:14, guard:-12, intimacy:4 }, flag:'noticedMoon' },
+            { text:'「おっ、三日月シールのラブレター？ 誰宛て？」と軽くからかう', next:'p_tease', fx:{ affinity:-5, trust:-8, guard:18, intimacy:0 } },
+            { text:'無言で一番近い机の上にそっと置き、一歩下がる', next:'p_careful', fx:{ affinity:6, trust:12, guard:-10, intimacy:2 }, flag:'noticedMoon' }
+          ]
+        }
+      }
+    ],
+    p_honest: [
+      { speaker:'天宮 栞', sprite:'neutral', motion:'none', text:'「……そうですか。なら、ありがとうございます。落とす私も悪かったので」' },
+      { speaker:'天宮 栞', sprite:'neutral', text:'「えっと……{name}さん、でしたよね。一応、お礼だけは。それじゃ、失礼します」' },
+      { speaker:'', sprite:null, text:'まだ硬い敬語だが、少しだけ警戒が緩んだ気がする。', next:'explore_intro' }
+    ],
+    p_tease: [
+      { speaker:'天宮 栞', sprite:'angry', motion:'shake', text:'「……最悪。話したこともない相手にそんな冗談を言う人なんですね。返してください」' },
+      { speaker:'', sprite:null, text:'封筒をひったくるように奪い、栞は足早に出て行ってしまった。最悪の第一印象だ……。', next:'explore_intro' }
+    ],
+    p_careful: [
+      { speaker:'天宮 栞', sprite:'surprised', motion:'none', text:'「あ……わざわざ距離を取ってくれたんですか。……変な人、でも、少し安心しました」' },
+      { speaker:'天宮 栞', sprite:'neutral', text:'「拾ってくれてありがとうございます。失礼します」' },
+      { speaker:'', sprite:null, text:'名前は呼ばれなかったが、不審者扱いは免れたようだ。', next:'explore_intro' }
+    ],
+
+    /* ===== EXPLORATION HUB (2 TURNS OF FREE ACTION & ITEM COLLECTION) ===== */
+    explore_intro: [
+      { date:'5月下旬 放課後', place:'校内廊下', bg:'classroom', tint:'tint-none', light:'light-day', particle:'dust', bgm:'daily', sprite:null,
+        text:'あの日以来、校内で天宮栞をちらほら見かけるようになった。まだ「同じ学校の他人」だ。' },
+      { text:'体育祭までの放課後、2回ほど自由に校内を回れる。どこへ行って何を準備しよう？', action:'open_explore' }
+    ],
+
+    ex_library: [
+      { place:'図書室', bg:'classroom', tint:'tint-none', light:'light-day', sprite:'neutral',
+        text:'静かな図書室の窓際で、天宮栞が文庫本を読んでいるのを見かけた。' },
+      { text:'どう行動する？', choice:{
+        prompt:'図書室での行動（警戒度に注意）',
+        options:[
+          { text:'何も言わず少し離れた席で静かに勉強を始める', next:'ex_lib_quiet', fx:{ affinity:8, trust:13, guard:-12, intimacy:4 } },
+          { text:'「隣いい？ それ面白いの？」と気さくに話しかける', next:'ex_lib_talk', fx:{ affinity:6, trust:6, guard:-4, intimacy:5 } },
+          { text:'「真面目ぶって読書なんて意外だな」と冗談を飛ばす', next:'ex_lib_bad', fx:{ affinity:-6, trust:-8, guard:14, intimacy:-2 } }
+        ]
+      }}
+    ],
+    ex_lib_quiet: [
+      { speaker:'天宮 栞', sprite:'neutral', text:'「……あの。ずっと静かにしててくれたんですね。騒がしい人じゃなくて良かったです」' },
+      { speaker:'天宮 栞', sprite:'happy', motion:'nod', text:'「これ、星に関する短編集なんです。……もし今度見かけたら、本の話くらいならしてもいいですよ」' },
+      { speaker:'', text:'帰り際、栞が栞（しおり）代わりに使っていた『星空のメモ』を落としたのを渡した。少し距離が縮まった！', action:'finish_explore_turn' }
+    ],
+    ex_lib_talk: [
+      { speaker:'天宮 栞', sprite:'surprised', text:'「えっ、あ……小声なら、別にいいですけど。星の短編集を読んでるんです」' },
+      { speaker:'', text:'まだ少し戸惑っていたが、嫌がられずに数分だけ会話ができた。', action:'finish_explore_turn' }
+    ],
+    ex_lib_bad: [
+      { speaker:'天宮 栞', sprite:'angry', motion:'shake', text:'「……読書が意外って失礼じゃないですか？ 集中したいので別の席に行ってください」' },
+      { speaker:'', text:'完全に逆効果だった……。', action:'finish_explore_turn' }
+    ],
+
+    ex_store: [
+      { place:'購買部・中庭', bg:'riverside', tint:'tint-none', light:'light-day', sprite:null,
+        text:'購買部の自販機で『冷えた缶紅茶』と、急な雨に備えて『折りたたみ傘』を見つけた。どちらを買っておく？',
+        choice:{
+          prompt:'購買部で何を買う？（後のイベントで使える！）',
+          options:[
+            { text:'『冷えた缶紅茶』を買って、中庭の栞にさりげなく差し入れる', next:'ex_store_tea', fx:{ affinity:11, trust:10, guard:-9, intimacy:7 }, addItem:'冷えた缶紅茶' },
+            { text:'『折りたたみ傘』を買って鞄に入れておく（梅雨・夏祭りに備える）', next:'ex_store_umbrella', fx:{ affinity:4, trust:8, guard:-4, intimacy:2 }, addItem:'折りたたみ傘' },
+            { text:'保健室に寄り『絆創膏セット』を補充しておく（体育祭に備える）', next:'ex_store_bandage', fx:{ affinity:4, trust:10, guard:-4, intimacy:2 }, addItem:'絆創膏' }
+          ]
+        }
+      }
+    ],
+    ex_store_tea: [
+      { speaker:'', sprite:'neutral', text:'中庭のベンチで一息ついていた栞の隣に、「よかったら」とだけ言って缶紅茶を置いた。' },
+      { speaker:'天宮 栞', sprite:'surprised', motion:'bounce', text:'「えっ……私に？ 押し付けがましくなくて……ちょっと、見直したかも。ありがとうございます」' },
+      { speaker:'', text:'もう1本自分の分も残っている（所持品に『冷えた缶紅茶』を追加！）。', action:'finish_explore_turn' }
+    ],
+    ex_store_umbrella: [
+      { speaker:'', sprite:null, text:'コンパクトな『折りたたみ傘』を鞄にしまった。急な雨の日にきっと役立つはずだ。', action:'finish_explore_turn' }
+    ],
+    ex_store_bandage: [
+      { speaker:'', sprite:null, text:'予備の『絆創膏』と消毒シートを手に入れた。体育祭や作業中に役立つかもしれない。', action:'finish_explore_turn' }
+    ],
+
+    ex_rooftop: [
+      { place:'夕方の屋上', bg:'rooftop', tint:'tint-sunset', light:'light-sunset', particle:'dust', bgm:'sunset', sprite:'neutral',
+        text:'屋上のフェンス際で、栞が風に長い髪をなびかせながら街を見下ろしていた。' },
+      { speaker:'天宮 栞', sprite:'neutral', text:'「……あ、{name}さん。ここ、よく来るんですか？」' },
+      { speaker:'', text:'夕焼けの風が心地よい。何と返す？', choice:{
+        prompt:'屋上での返答',
+        options:[
+          { text:'「風が気持ちいいから息抜きに。邪魔ならすぐ戻るよ」', next:'ex_roof_good', fx:{ affinity:10, trust:13, guard:-11, intimacy:6 } },
+          { text:'「天宮さんがいるかと思って探しに来たんだ」とストレートに言う', next:'ex_roof_pushy', fx:{ affinity:4, trust:-4, guard:12, intimacy:4 } },
+          { text:'「ここから見る夕焼け、綺麗だね」と少し離れて並ぶ', next:'ex_roof_view', fx:{ affinity:12, trust:11, guard:-9, intimacy:9 } }
+        ]
+      }}
+    ],
+    ex_roof_good: [
+      { speaker:'天宮 栞', sprite:'happy', motion:'nod', text:'「……別に、追い出してませんよ。静かにしてくれるなら、居てもいいです」' },
+      { speaker:'', text:'気遣いが伝わったようだ。少し肩の力が抜けた横顔が見えた。', action:'finish_explore_turn' }
+    ],
+    ex_roof_pushy: [
+      { speaker:'天宮 栞', sprite:'angry', motion:'shake', text:'「……そういう軽いの、まだそういう距離感じゃないと思うんですけど」' },
+      { speaker:'', text:'踏み込みすぎた。まだ警戒が解けきっていない。', action:'finish_explore_turn' }
+    ],
+    ex_roof_view: [
+      { speaker:'天宮 栞', sprite:'blush', motion:'shy', text:'「……うん。私もこの時間、一番好きなんだ。……あっ、つい敬語が」' },
+      { speaker:'', text:'初めて一瞬だけタメ口がこぼれた。距離が少し近づいた手応えがある！', action:'finish_explore_turn' }
+    ],
+
+    ex_classroom: [
+      { place:'夕方の教室', bg:'classroom', tint:'tint-sunset', light:'light-sunset', sprite:'surprised',
+        text:'自習していると、栞が慌てた様子で教室に忘れ物を探しに戻ってきた。' },
+      { speaker:'天宮 栞', sprite:'sad', text:'「あれ……確かここにノートを置いたはずなのに……」' },
+      { speaker:'', text:'どうする？', choice:{
+        prompt:'忘れ物を探す栞への行動',
+        options:[
+          { text:'「一緒に探すよ」と教卓の裏や机の下を手分けして探す', next:'ex_cls_help', fx:{ affinity:12, trust:14, guard:-12, intimacy:7 }, addItem:'絆創膏' },
+          { text:'黙って自分の勉強を続けながら見守る', next:'ex_cls_watch', fx:{ affinity:3, trust:4, guard:-2, intimacy:0 } }
+        ]
+      }}
+    ],
+    ex_cls_help: [
+      { speaker:'', sprite:'happy', motion:'bounce', text:'教卓の隙間に落ちていたノートを発見！ 栞はお礼にと、予備の『絆創膏』まで分けてくれた。' },
+      { speaker:'天宮 栞', sprite:'happy', text:'「本当に助かりました……！ {name}くんって、見た目よりずっと親切なんですね」' },
+      { speaker:'', text:'呼び方が少し柔らかくなった！', action:'finish_explore_turn' }
+    ],
+    ex_cls_watch: [
+      { speaker:'天宮 栞', sprite:'neutral', text:'「あ、ありました……。お邪魔しました」' },
+      { speaker:'', text:'何事もなく去っていった。', action:'finish_explore_turn' }
+    ],
+
+    /* ===== JUNE: SPORTS FESTIVAL ===== */
+    event_sports: [
+      { date:'6月15日 体育祭', place:'救護テント裏', bg:'riverside', tint:'tint-none', light:'light-day', particle:'dust', bgm:'daily', sprite:'sad',
+        text:'6月の体育祭。リレーのバトンパスで他クラスと接触し、天宮栞が転倒してしまった。' },
+      { text:'競技のあと、救護テントの裏でひとり膝を抱えて座り込んでいる栞を見つけた。足首を擦りむいている。' },
+      { speaker:'天宮 栞', sprite:'sad', motion:'drop', text:'「……っ、見ないでください。足引っ張っちゃって、情けないところ見せたくないんです……」' },
+      { speaker:'', text:'悔しさと痛みで少し震えている。どう対応する？', dynamicChoice:'sports' }
+    ],
+    sp_bandage: [
+      { speaker:'', sprite:'surprised', motion:'bounce', text:'鞄から用意しておいた『絆創膏』と消毒シートを取り出し、膝をついてそっと手当てした。' },
+      { speaker:'天宮 栞', sprite:'blush', motion:'shy', text:'「えっ……なんでこんな時に持ってるの……。……っ、痛、けど……すごく丁寧だね」' },
+      { speaker:'天宮 栞', sprite:'happy', text:'「ありがとう、{name}くん。……あなたが来てくれて、本当にホッとした」' },
+      { speaker:'', text:'準備していたアイテムが完璧に刺さった！ 信頼とときめきが大きく上昇した。', next:'event_festival' }
+    ],
+    sp_help: [
+      { speaker:'', sprite:'blush', text:'急いで保健室から救急箱を借りて戻り、冷やしながら傷口を手当てした。' },
+      { speaker:'天宮 栞', sprite:'sad', text:'「……わざわざ走ってくれたんだ。ごめんね、迷惑かけて。……ありがとう」' },
+      { speaker:'', text:'初めて弱音を見せてくれた。心の距離が一歩縮まった。', next:'event_festival' }
+    ],
+    sp_insensitive: [
+      { speaker:'天宮 栞', sprite:'angry', motion:'shake', text:'「……『ドンマイ』って軽く言わないでください。私、ずっと練習してたんです。放っておいて」' },
+      { speaker:'', text:'デリカシーのない一言で、せっかく下がりかけた警戒心が跳ね上がってしまった……。', next:'event_festival' }
+    ],
+
+    /* ===== JULY: SUMMER FESTIVAL & RAIN ===== */
+    event_festival: [
+      { date:'7月26日 夏祭り', place:'夏祭りの境内', bg:'festival', tint:'tint-night', light:'light-night', particle:'fireflies', bgm:'night', sprite:'casual_shy',
+        text:'7月下旬、地元の夏祭り。提灯の灯りの中、私服姿の天宮栞とばったり出会った。' },
+      { speaker:'天宮 栞', sprite:'casual_shy', motion:'shy', text:'「あ……{name}くん。こんばんは。……私服、あんまり見ないでね、ちょっと恥ずかしいから」' },
+      { speaker:'', bg:'entrance_rain', tint:'tint-rain', light:'light-night', particle:'rain', text:'しばらく歩いたところで、突然の大粒の夕立が降り出した！ ふたりで急いで軒下に駆け込む。' },
+      { speaker:'天宮 栞', sprite:'surprised', text:'「うわっ、すごい雨……！ 私、傘持ってきてないよ……」' },
+      { speaker:'', text:'雨音に包まれた狭い軒下。ここでどう動くかが、ただの友人か異性として意識されるかの分かれ目だ。', dynamicChoice:'festival' }
+    ],
+    fest_umbrella: [
+      { speaker:'', sprite:'blush', motion:'zoom', text:'鞄から『折りたたみ傘』を広げ、「肩、濡れるからもっと寄って」と栞の肩を引き寄せた。' },
+      { speaker:'天宮 栞', sprite:'blush', motion:'shy', text:'「っ……！ ち、近いよ……でも、すごく温かい。……ねえ、もう少しゆっくり歩いてもいい？」' },
+      { speaker:'', text:'ひとつの傘の下で肩が触れ合う。栞の鼓動が伝わるほど近い距離に、明確な恋心が芽生えた！', next:'event_cultural_prep' }
+    ],
+    fest_coat: [
+      { speaker:'', sprite:'blush', motion:'shy', text:'自分の羽織っていたシャツを栞の肩にかけ、雨が弱まるまで隣で話し続けた。' },
+      { speaker:'天宮 栞', sprite:'blush', text:'「いいのに、{name}くんが冷えちゃうよ……。……でも、優しいね。なんか、ドキドキしちゃう」' },
+      { speaker:'', text:'上着をぎゅっと抱きしめる栞。敬語はもうほとんど消えていた。', next:'event_cultural_prep' }
+    ],
+    fest_pushy: [
+      { speaker:'天宮 栞', sprite:'angry', motion:'shake', text:'「……ちょっと、急に肩を抱くのはやめて！ 雨だからって距離詰めすぎです！」' },
+      { speaker:'', text:'強引すぎて警戒されてしまった……。', next:'event_cultural_prep' }
+    ],
+
+    /* ===== SEPTEMBER: CULTURAL FESTIVAL PREPARATION (LARGE NEW EVENT) ===== */
+    event_cultural_prep: [
+      { date:'9月12日 文化祭準備', place:'夕暮れの準備教室', bg:'cultural_prep', tint:'tint-sunset', light:'light-sunset', particle:'dust', bgm:'sunset', sprite:'cultural_apron',
+        text:'9月――待ちに待った文化祭の準備期間。クラスの出し物は『星空カフェ』に決まった。' },
+      { text:'放課後の居残り担当になったのは、俺と天宮栞のふたりきり。段ボールとペンキの匂いが漂う教室に、濃い西日が差し込んでいる。' },
+      { speaker:'天宮 栞', sprite:'cultural_apron', motion:'bounce', text:'「よし、看板の仕上げだね！ ねえ、背景を夜空の色に塗ったんだけど、真ん中に何のモチーフを描いたら一番綺麗かな？」' },
+      { speaker:'', text:'ここで栞の好み――5月の初対面の日をちゃんと覚えているかが試されている！',
+        choice:{
+          prompt:'【文化祭準備①】看板のモチーフ提案（記憶チェック！）',
+          options:[
+            { text:'「銀色の『三日月』はどう？ 5月に拾った封筒のシールみたいに」', next:'cult_moon', fx:{ affinity:14, trust:14, guard:-10, intimacy:12 }, flag:'culturalMoon' },
+            { text:'「派手にハートとリボンで可愛くしようぜ」', next:'cult_heart', fx:{ affinity:3, trust:2, guard:2, intimacy:2 } },
+            { text:'「何でもいいから早く終わらせて帰ろう」', next:'cult_lazy', fx:{ affinity:-10, trust:-12, guard:12, intimacy:-6 } }
+          ]
+        }
+      }
+    ],
+    cult_moon: [
+      { speaker:'天宮 栞', sprite:'surprised', motion:'bounce', text:'「……っ！ よく覚えてたね、あのシールのこと……！」' },
+      { speaker:'天宮 栞', sprite:'blush', motion:'shy', text:'「嬉しい……。じゃあ、ふたりの合作で一番綺麗な三日月を描こう。……ほら、筆持って」' },
+      { speaker:'', text:'頬に少し金色のペンキをつけながら笑う栞。作業の空気が一気に甘くなった。', next:'cult_break' }
+    ],
+    cult_heart: [
+      { speaker:'天宮 栞', sprite:'happy', text:'「ふふ、ちょっとベタだけど華やかでいいかもね。じゃあ星も散らしてみようか」' },
+      { speaker:'', text:'和やかに作業が進んでいく。', next:'cult_break' }
+    ],
+    cult_lazy: [
+      { speaker:'天宮 栞', sprite:'angry', motion:'shake', text:'「……やる気ないなら先に帰っていいよ。私ひとりでもちゃんと仕上げるから」' },
+      { speaker:'', text:'栞の機嫌が急降下してしまった……。', next:'cult_break' }
+    ],
+
+    cult_break: [
+      { date:'9月12日 18:10', place:'薄暗くなった教室', bg:'cultural_prep', tint:'tint-sunset', light:'light-sunset', sprite:'cultural_apron',
+        text:'作業開始から2時間。教室が夕闇に包まれ始めた頃、栞がふぅっと小さく息を吐いた。肩を軽く回している。' },
+      { text:'少し休憩を入れよう。どう声をかける？', dynamicChoice:'cultural_break' }
+    ],
+    cult_tea: [
+      { speaker:'', sprite:'happy', motion:'bounce', text:'取っておいた『冷えた缶紅茶』を差し出すと、栞の目がぱっと輝いた。' },
+      { speaker:'天宮 栞', sprite:'blush', text:'「わぁ、これ私の好きなやつ……！ わざわざ取っておいてくれたの？ ありがとう、生き返るよ」' },
+      { speaker:'', text:'窓辺に並んで休憩する時間が、何より贅沢に感じられた。', next:'cult_ladder' }
+    ],
+    cult_rest: [
+      { speaker:'天宮 栞', sprite:'happy', text:'「うん、ちょっと休憩しよう。……ねえ、頬にペンキついてるよ？ ほら、じっとして」' },
+      { speaker:'', text:'栞がティッシュでこちらの頬を拭ってくれた。指先が触れるたび心臓が跳ねる。', next:'cult_ladder' }
+    ],
+    cult_push_work: [
+      { speaker:'天宮 栞', sprite:'sad', text:'「……そっか、そうだよね。早く終わらせなきゃ」' },
+      { speaker:'', text:'少し疲れた様子のまま作業に戻った。', next:'cult_ladder' }
+    ],
+
+    cult_ladder: [
+      { date:'9月12日 18:45', place:'夜の教室', bg:'cultural_prep', tint:'tint-night', light:'light-night', sprite:'surprised',
+        text:'仕上げに、天井近くの星飾りを吊るそうと栞が脚立に登った――その瞬間、脚立の足がガクンと滑った！' },
+      { speaker:'天宮 栞', sprite:'surprised', motion:'shake', text:'「きゃっ……！？ 落ちる……っ！」' },
+      { speaker:'', text:'一瞬の判断！ どうする！？',
+        choice:{
+          prompt:'【文化祭準備②】脚立がぐらついた！',
+          options:[
+            { text:'迷わず飛び込んで、両腕で栞の体をしっかり抱き止める！', next:'cult_catch', fx:{ affinity:14, trust:12, guard:-10, intimacy:18 } },
+            { text:'脚立の脚を全力で押さえ、「ゆっくり降りて！」と支える', next:'cult_steady', fx:{ affinity:10, trust:16, guard:-10, intimacy:10 } },
+            { text:'「危ない！」と叫ぶだけで反応が遅れてしまう', next:'cult_miss', fx:{ affinity:-8, trust:-10, guard:10, intimacy:-5 } }
+          ]
+        }
+      }
+    ],
+    cult_catch: [
+      { speaker:'', sprite:'blush', motion:'zoom', text:'どさっ、と柔らかな重みが胸に飛び込んでくる。至近距離で栞の顔と吐息が重なった。' },
+      { speaker:'天宮 栞', sprite:'blush', motion:'shy', text:'「……っ、はぁ……び、びっくりした……。……ねえ、{name}くん、心臓の音、聞こえてるよ……？」' },
+      { speaker:'天宮 栞', sprite:'blush', text:'「……もうちょっとだけ、このまま……ううん、なんでもないっ！ ありがとう……助かったよ」' },
+      { speaker:'', text:'耳まで真っ赤にして俯く栞。文化祭準備の夜、ふたりの距離は決定的に縮まった！', next:'cult_afterparty' }
+    ],
+    cult_steady: [
+      { speaker:'', sprite:'happy', text:'脚立をがっちり固定し、降りてくる栞の手を優しく引いて床に降ろした。' },
+      { speaker:'天宮 栞', sprite:'blush', text:'「ふぅ……本当に頼りになるね。ありがとう、怪我しなくて済んだよ」' },
+      { speaker:'', text:'誠実な助け方に、栞からの信頼が大きく深まった。', next:'cult_afterparty' }
+    ],
+    cult_miss: [
+      { speaker:'天宮 栞', sprite:'sad', motion:'drop', text:'「いたた……なんとか自分で飛び降りられたけど……ちょっと足ひねっちゃったかも」' },
+      { speaker:'', text:'気まずい沈黙が流れてしまった……。', next:'cult_afterparty' }
+    ],
+
+    cult_afterparty: [
+      { date:'9月14日 文化祭当日・夕暮れ', place:'学校の屋上', bg:'rooftop', tint:'tint-sunset', light:'light-sunset', particle:'petals', bgm:'sunset', sprite:'happy',
+        text:'『星空カフェ』は大盛況のうちに終了した。夕暮れの屋上で後夜祭の音楽を遠くに聴きながら、栞とふたりで並んで立つ。' },
+      { speaker:'天宮 栞', sprite:'happy', text:'「看板、みんなに褒められたね！ 一緒に準備できて、本当によかった」' },
+      { speaker:'', text:'次の大きな行事は来月の京都修学旅行だ。期待を胸に、秋が深まっていく。', next:'event_trip' }
+    ],
+
+    /* ===== OCTOBER: KYOTO SCHOOL TRIP ===== */
+    event_trip: [
+      { date:'10月22日 修学旅行・夜', place:'京都の旅館・縁側', bg:'inn_room', tint:'tint-night', light:'light-night', particle:'stars', bgm:'night', sprite:'casual_shy',
+        text:'10月、京都への修学旅行。消灯後、寝付けずに中庭の縁側へ出ると、月明かりの下に天宮栞が座っていた。' },
+      { speaker:'天宮 栞', sprite:'casual_shy', motion:'shy', text:'「あ……見つかっちゃった。部屋のみんな寝ちゃったから、少し夜風に当たってたの」' },
+      { speaker:'天宮 栞', sprite:'neutral', text:'「ねえ、{name}くん。……初対面のときのこと、覚えてる？ あの頃の私、すごくツンツンしてたよね」' },
+      { speaker:'', text:'静かな京都の夜。ふたりきりの縁側で、どう応える？',
+        choice:{
+          prompt:'修学旅行の夜、縁側での選択',
+          options:[
+            { text:'「今はもう別人のみたいに笑ってくれるよね」とそっと手を重ねる', next:'trip_hand', fx:{ affinity:14, trust:10, guard:-8, intimacy:18 } },
+            { text:'昼間に買った『縁結びのお守り』を差し出し、「ずっと大事にしたい」と伝える', next:'trip_charm', fx:{ affinity:15, trust:16, guard:-10, intimacy:15 }, addItem:'縁結びのお守り' },
+            { text:'「あの頃は正直ちょっと怖かったよ」と軽く茶化す', next:'trip_joke', fx:{ affinity:4, trust:4, guard:4, intimacy:0 } }
+          ]
+        }
+      }
+    ],
+    trip_hand: [
+      { speaker:'天宮 栞', sprite:'blush', motion:'zoom', text:'「……っ！ びっくりしたけど……払わないよ。あなたの手、すごく温かいから」' },
+      { speaker:'天宮 栞', sprite:'blush', text:'「……ねえ。12月のクリスマス、もし空いてたら……ふたりだけで会ってくれる？」' },
+      { speaker:'', text:'栞が指をそっと絡めてきた。運命の約束が交わされた。', next:'event_christmas' }
+    ],
+    trip_charm: [
+      { speaker:'天宮 栞', sprite:'surprised', motion:'bounce', text:'「これ……縁結びのお守り！？ 私のために買ってくれたの……？」' },
+      { speaker:'天宮 栞', sprite:'blush', motion:'shy', text:'「ずっと宝物にするね。……クリスマスイブ、屋上で待ってるから、絶対来てね」' },
+      { speaker:'', text:'お守りを胸に抱く栞。深い絆が結ばれた。', next:'event_christmas' }
+    ],
+    trip_joke: [
+      { speaker:'天宮 栞', sprite:'happy', text:'「ひどいなあ、まあ否定できないけど。……そろそろ戻ろうか、先生に見つかる前に」' },
+      { speaker:'', text:'楽しい夜だったが、もう一歩踏み込むことはできなかった。', next:'event_christmas' }
+    ],
+
+    /* ===== DECEMBER: CHRISTMAS CONFESSION GATE ===== */
+    event_christmas: [
+      { date:'12月24日 クリスマスイブ', place:'雪の展望台', bg:'observatory', tint:'tint-night', light:'light-night', particle:'snow', bgm:'night', sprite:'casual_shy',
+        text:'12月24日。白い雪が舞う夕暮れの展望台に、マフラーを巻いた天宮栞が立っていた。' },
+      { speaker:'天宮 栞', sprite:'casual_shy', text:'「来てくれてありがとう。……5月から、本当にあっという間だったね」' },
+      { speaker:'天宮 栞', sprite:'blush', text:'「あの白い封筒……実はずっと持ってたんだ。今なら、ちゃんと言葉にできる気がする」' },
+      { speaker:'', text:'いよいよ最後の選択。これまでの関係値次第で、恋人になれるかどうかが決まる――！',
+        choice:{
+          prompt:'【運命の決断】天宮栞へ伝える言葉は？',
+          options:[
+            { text:'「栞のことが好きだ。俺の恋人になってほしい」と真っすぐ告白する', next:'eval_confession' },
+            { text:'「これからも一番気楽な友達でいてほしい」と距離を保つ', next:'end_friend_route' },
+            { text:'「で、結局あの封筒って他の男宛てだったの？」と無神経に聞く', next:'end_bad_route' }
+          ]
+        }
+      }
+    ],
+
+    /* ===== CONFESSION SUCCESS -> LOVER + SENSUAL INTIMATE NIGHT PART ===== */
+    confess_success: [
+      { speaker:'天宮 栞', sprite:'surprised', motion:'bounce', text:'「……っ！ ほんとに……？ 私も……私も、{name}のことがずっと好きだった！」' },
+      { speaker:'天宮 栞', sprite:'blush', motion:'zoom', text:'「初対面の頃はあんなに壁を作ってたのに、気づいたら毎日あなたのことで頭がいっぱいで……」' },
+      { speaker:'天宮 栞', sprite:'blush', text:'「はい……喜んで。私を、あなたの恋人にしてください」', action:'become_lover' },
+      { speaker:'', sprite:null, text:'雪の中で強く抱きしめ合ったふたり。――そしてその夜、激しい雪で終電が止まり、俺は栞の部屋へ招かれた。', next:'intimate_night' }
+    ],
+
+    intimate_night: [
+      { date:'12月24日 深夜', place:'栞の部屋', bg:'bedroom_night', tint:'tint-intimate', light:'light-intimate', particle:'snow', bgm:'intimate', sprite:'intimate',
+        text:'暖かい間接照明だけが灯る静かな部屋。シャワーを浴び終えた栞が、肩の落ちた柔らかいニットカーディガンとレースのキャミソール姿で現れた。' },
+      { speaker:'天宮 栞', sprite:'intimate', motion:'shy', text:'「……お待たせ。今夜、家族は旅行で帰ってこないから……ほんとに、ふたりきりだよ」' },
+      { speaker:'', sprite:'intimate', text:'ほのかに上気した頬と、濡れたように潤んだ上目遣い。ずり落ちた肩の白い肌から、甘いシャンプーの香りが漂ってくる。' },
+      { speaker:'天宮 栞', sprite:'intimate', text:'「ねえ、{name}……こっちに来て？ ベッドの端、座って……」' },
+      { speaker:'', text:'恋人になった初めての夜。すぐ隣で震える栞へ、どう応える？',
+        choice:{
+          prompt:'【恋人限定・親密イベント】ふたりきりの夜',
+          options:[
+            { text:'ずり落ちた肩にそっと触れ、そのまま胸へ引き寄せて抱きしめる', next:'intimate_hug', fx:{ affinity:10, trust:10, guard:-10, intimacy:15 } },
+            { text:'「今の栞、すごく綺麗だよ」と囁き、頬を優しく撫でる', next:'intimate_caress', fx:{ affinity:10, trust:10, guard:-10, intimacy:15 } }
+          ]
+        }
+      }
+    ],
+    intimate_hug: [
+      { speaker:'', sprite:'intimate', motion:'zoom', text:'素肌の肩に指先が触れた瞬間、栞は小さくびくりと震え、熱い吐息を漏らしながら身を預けてきた。' },
+      { speaker:'天宮 栞', sprite:'intimate', text:'「……んっ……{name}の手、すごく熱い……。……ねえ、もっと強く抱きしめて？ 離れたくないの……」' },
+      { speaker:'', text:'薄いレース越しに伝わる鼓動と柔らかさ。栞は目を細め、首筋に頬を擦り寄せて甘えてくる。', next:'intimate_climax' }
+    ],
+    intimate_caress: [
+      { speaker:'', sprite:'intimate', motion:'shy', text:'赤く染まった頬を親指でそっと撫でると、栞はその手の上に自分の手を重ね、潤んだ瞳で見上げてきた。' },
+      { speaker:'天宮 栞', sprite:'intimate', text:'「……ずるいよ、そんな優しい声で言われたら……体中が熱くなっちゃう……」' },
+      { speaker:'天宮 栞', sprite:'intimate', motion:'zoom', text:'「……もう、我慢しなくていいよ。私の全部……あなたのものなんだから」', next:'intimate_climax' }
+    ],
+    intimate_climax: [
+      { speaker:'天宮 栞', sprite:'intimate', motion:'zoom', text:'「……ねえ、{name}。キス、して……？ 優しく、ゆっくり……」' },
+      { speaker:'', sprite:'intimate', text:'柔らかく触れ合った唇から、甘い吐息がこぼれる。一度離れかけても、栞はカーディガンの袖でこちらの首を逃がさないように抱き留めた。', action:'reach_intimate_max' },
+      { speaker:'天宮 栞', sprite:'intimate', text:'「ん……っ、好き……大好きだよ、{name}……。今夜は朝まで、ずっと私だけを見てて……」' },
+      { speaker:'', sprite:null, text:'窓の外に降り積もる雪の音さえ遠のくほど、熱く、濃密に――初対面から始まったふたりの心と体は、深くひとつに結ばれた。', end:'secret_true' }
+    ],
+
+    /* ===== CONFESSION FAILED (NO LOVER EVENT / NO INTIMATE PART) ===== */
+    confess_fail_bitter: [
+      { speaker:'天宮 栞', sprite:'sad', motion:'drop', text:'「……ごめんなさい。{name}くんのことは本当に大切だし、一緒にいて楽しかった」' },
+      { speaker:'天宮 栞', sprite:'sad', text:'「でも……まだ『恋人』として隣に立つほど、私の中で確信が持てなくて……。本当に、ごめんね」' },
+      { speaker:'', sprite:null, text:'好感度・信頼度・ときめき・警戒度のいずれかが足りず、恋人になることはできなかった。雪の展望台に、切ない静寂だけが残った。', end:'bittersweet' }
+    ],
+    confess_fail_stranger: [
+      { speaker:'天宮 栞', sprite:'surprised', text:'「えっ……？ ごめんなさい、急にそんなこと言われても……私たち、まだそんな親しい関係じゃないですよね」' },
+      { speaker:'天宮 栞', sprite:'neutral', text:'「気持ちはありがたいですけど……お断りします。それでは、失礼します」' },
+      { speaker:'', sprite:null, text:'初対面からの壁を壊しきれないまま告白してしまい、関係は他人のまま幕を閉じた。', end:'stranger' }
+    ],
+    end_friend_route: [
+      { speaker:'天宮 栞', sprite:'happy', motion:'nod', text:'「……ふふ、そっか。そうだよね、こうして気楽に笑っていられる関係が一番安心するもんね」' },
+      { speaker:'天宮 栞', sprite:'happy', text:'「これからもずっと良い友達でいようね。約束だよ！」' },
+      { speaker:'', sprite:null, text:'恋人への一歩は踏み出さなかったが、穏やかな友情が続いていく。', end:'friend' }
+    ],
+    end_bad_route: [
+      { speaker:'天宮 栞', sprite:'angry', motion:'shake', text:'「……最低。最後まで人の気持ちを茶化すことしかできないんですね。もう二度と話しかけないでください」' },
+      { speaker:'', sprite:null, text:'白い封筒を胸に抱え、栞は振り返ることなく雪の中へ走り去ってしまった。', end:'bad' }
+    ]
+  };
+
+  /* ===== GAME STATE ===== */
+  let settings = Object.assign({ fontSize: 16, textSpeed: 24, bgmVol: 0.4, seVol: 0.6 }, store.get('settings', {}));
+  let unlockedEndings = store.get('endings', []);
+  let state = null;
+  let lastStageLv = 2;
+  let isTyping = false, fullText = '', charIdx = 0, typeTimer = null, autoMode = false, autoTimer = null;
+
+  function freshState(name) {
+    return {
+      playerName: name || '悠真',
+      affinity: 5, trust: 5, guard: 75, intimacy: 0,
+      date: '5月12日 放課後', place: '誰もいない教室',
+      items: [], flags: {}, visitedExplore: [], exploreTurns: 0,
+      scene: 'prologue', idx: 0, log: []
+    };
+  }
+
+  /* ===== DOM ===== */
+  const appEl = document.getElementById('app');
+  const hudPanel = document.getElementById('hud-panel');
+  const dialogueWrap = document.getElementById('dialogue-wrap');
+  const dialogueBox = document.getElementById('dialogue-box');
+  const dialogueText = document.getElementById('dialogue-text');
+  const speakerBadge = document.getElementById('speaker-badge');
+  const speakerName = document.getElementById('speaker-name');
+  const nextCaret = document.getElementById('next-caret');
+  const choicesOverlay = document.getElementById('choices-overlay');
+  const titleScreen = document.getElementById('title-screen');
+  const endingOverlay = document.getElementById('ending-overlay');
+  const modal = document.getElementById('modal');
+  const modalTitle = document.getElementById('modal-title');
+  const modalBody = document.getElementById('modal-body');
+  const rigEl = document.getElementById('heroine-rig');
+  const motionEl = document.getElementById('heroine-motion');
+  const tintEl = document.getElementById('scene-tint');
+  const toastEl = document.getElementById('toast');
+
+  function applySettings() {
+    document.documentElement.style.setProperty('--dialogue-size', settings.fontSize + 'px');
+    sound.bgmVol = settings.bgmVol; sound.seVol = settings.seVol;
+    if (settings.bgmVol <= 0) sound.stop();
+    store.set('settings', settings);
+  }
+  applySettings();
+
+  let toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+  }
+
+  function pushDelta(text, cls) {
+    const el = document.createElement('div');
+    el.className = 'delta-pill ' + cls;
+    el.textContent = text;
+    document.getElementById('delta-stack').appendChild(el);
+    setTimeout(() => el.remove(), 2200);
+  }
+
+  function updateHUD() {
+    if (!state) return;
+    state.affinity = Math.max(0, Math.min(100, state.affinity));
+    state.trust    = Math.max(0, Math.min(100, state.trust));
+    state.guard    = Math.max(0, Math.min(100, state.guard));
+    state.intimacy = Math.max(0, Math.min(100, state.intimacy));
+
+    document.getElementById('hud-date').textContent = state.date;
+    document.getElementById('hud-place').textContent = state.place;
+    document.getElementById('v-aff').textContent = state.affinity;
+    document.getElementById('b-aff').style.width = state.affinity + '%';
+    document.getElementById('v-tru').textContent = state.trust;
+    document.getElementById('b-tru').style.width = state.trust + '%';
+    document.getElementById('v-grd').textContent = state.guard;
+    document.getElementById('b-grd').style.width = state.guard + '%';
+    document.getElementById('v-int').textContent = state.intimacy;
+    document.getElementById('b-int').style.width = state.intimacy + '%';
+
+    const stg = computeFeelingStage(state);
+    const fBox = document.getElementById('feeling-box');
+    fBox.className = 'feeling-box ' + stg.tier;
+    if (stg.lv !== lastStageLv) {
+      void fBox.offsetWidth;
+      fBox.classList.add('pulse');
+      if (stg.lv > lastStageLv) pushDelta(`関係進展！ ${stg.label}`, 'delta-up');
+      else pushDelta(`関係悪化… ${stg.label}`, 'delta-down');
+      lastStageLv = stg.lv;
+    }
+    document.getElementById('feeling-stage').textContent = stg.label;
+    document.getElementById('feeling-thought').textContent = stg.thought;
+    document.getElementById('hud-callsign').textContent = stg.call.replace(/〇〇/g, state.playerName);
+
+    const inv = document.getElementById('inv-strip');
+    inv.innerHTML = '<span class="inv-label">所持品:</span>';
+    if (!state.items.length) {
+      inv.innerHTML += '<span class="inv-empty">なし</span>';
+    } else {
+      state.items.forEach((it) => {
+        const sp = document.createElement('span');
+        sp.className = 'inv-item'; sp.textContent = '✦ ' + it;
+        inv.appendChild(sp);
+      });
+    }
+    document.getElementById('btn-auto').classList.toggle('active', autoMode);
+  }
+
+  function renderBg(bgKey, force = false) {
+    if (!bgKey || (!force && bgKey === currentBgKey)) return;
+    currentBgKey = bgKey;
+    const url = bgSrcMap[bgKey] || (BG_FALLBACK[bgKey] && bgSrcMap[BG_FALLBACK[bgKey]]) || null;
+    const nextId = activeBgLayer === 'a' ? 'bg-b' : 'bg-a';
+    const prevId = activeBgLayer === 'a' ? 'bg-a' : 'bg-b';
+    const nextEl = document.getElementById(nextId);
+    const prevEl = document.getElementById(prevId);
+    if (url) {
+      nextEl.style.backgroundImage = `url('${url}')`;
+    } else {
+      nextEl.style.backgroundImage = BG_GRADIENTS[bgKey] || BG_GRADIENTS.classroom;
+    }
+    nextEl.classList.add('active');
+    prevEl.classList.remove('active');
+    activeBgLayer = activeBgLayer === 'a' ? 'b' : 'a';
+  }
+
+  function renderSprite(key, motion = 'none', light = null) {
+    if (light) {
+      rigEl.className = rigEl.classList.contains('visible') ? `visible ${light}` : light;
+    }
+    if (!key) {
+      currentSpriteKey = null;
+      rigEl.classList.remove('visible');
+      return;
+    }
+    currentSpriteKey = key;
+    rigEl.classList.add('visible');
+    document.querySelectorAll('.sprite-img').forEach((el) => {
+      el.classList.toggle('active', el.dataset.sprite === key);
+    });
+    motionEl.className = '';
+    if (motion && motion !== 'none') {
+      void motionEl.offsetWidth;
+      motionEl.classList.add('motion-' + motion);
+    }
+  }
+
+  function fmt(t) { return (t || '').replace(/\{name\}/g, state.playerName); }
+
+  function showLine() {
+    const arr = STORY[state.scene];
+    if (!arr) return;
+    const item = arr[state.idx];
+    if (!item) return;
+
+    if (item.date) state.date = item.date;
+    if (item.place) state.place = item.place;
+    if (item.bg) renderBg(item.bg);
+    if (item.tint) tintEl.className = item.tint;
+    if (item.particle) setParticles(item.particle);
+    if (item.bgm) sound.bgm(item.bgm);
+    if (item.sprite !== undefined) renderSprite(item.sprite, item.motion || 'none', item.light || null);
+    else if (item.light) renderSprite(currentSpriteKey, 'none', item.light);
+
+    if (item.action === 'become_lover') {
+      state.flags.isLover = true;
+      state.affinity = Math.max(state.affinity, 92);
+      state.guard = 0;
+      sound.se('chime');
+    } else if (item.action === 'reach_intimate_max') {
+      state.flags.intimateClimax = true;
+      state.affinity = 100; state.trust = 100; state.intimacy = 100; state.guard = 0;
+    }
+    updateHUD();
+
+    clearTimeout(typeTimer); clearTimeout(autoTimer);
+    nextCaret.classList.remove('show');
+    choicesOverlay.classList.remove('active');
+
+    const spk = item.speaker || '';
+    speakerBadge.classList.toggle('narration', !spk);
+    speakerName.textContent = spk || '―';
+
+    fullText = fmt(item.text);
+    dialogueText.textContent = '';
+    charIdx = 0; isTyping = true;
+    state.log.push({ speaker: spk || 'ナレーション', text: fullText });
+    if (state.log.length > 80) state.log.shift();
+
+    const speed = Math.max(8, settings.textSpeed);
+    const tick = () => {
+      if (charIdx < fullText.length) {
+        const ch = fullText[charIdx++];
+        dialogueText.textContent += ch;
+        typeTimer = setTimeout(tick, (ch==='。'||ch==='、'||ch==='…') ? speed*2.2 : speed);
+      } else {
+        finishTyping();
+      }
+    };
+    tick();
+  }
+
+  function finishTyping() {
+    clearTimeout(typeTimer); isTyping = false;
+    dialogueText.textContent = fullText;
+    nextCaret.classList.add('show');
+
+    const item = STORY[state.scene]?.[state.idx];
+    if (!item) return;
+    if (item.choice) { showChoices(item.choice); return; }
+    if (item.dynamicChoice) { showChoices(buildDynamicChoice(item.dynamicChoice)); return; }
+    if (item.action === 'open_explore') { openExploreChoices(); return; }
+    if (autoMode) autoTimer = setTimeout(advance, Math.max(1100, fullText.length * 40));
+  }
+
+  function openExploreChoices() {
+    const left = 2 - state.exploreTurns;
+    const opts = [
+      { id:'ex_library', text:'【図書室】静かに本を読んでいる栞の様子を見に行く', next:'ex_library', tag:'探索' },
+      { id:'ex_store', text:'【購買部・保健室】差し入れや便利なアイテムを準備する', next:'ex_store', tag:'アイテム' },
+      { id:'ex_rooftop', text:'【屋上】夕暮れの風に当たりに行ってみる', next:'ex_rooftop', tag:'会話' },
+      { id:'ex_classroom', text:'【教室】居残り自習しながら様子を見る', next:'ex_classroom', tag:'探索' }
+    ].filter((o) => !state.visitedExplore.includes(o.id));
+    showChoices({
+      prompt: `放課後の自由行動（残り ${left} 回）`,
+      options: opts.map((o) => ({
+        ...o,
+        onPick: () => state.visitedExplore.push(o.id)
+      }))
+    });
+  }
+
+  function buildDynamicChoice(key) {
+    const has = (name) => state.items.includes(name);
+    if (key === 'sports') {
+      return {
+        prompt:'負傷した天宮栞への対応（所持品で特別ルート！）',
+        options:[
+          has('絆創膏')
+            ? { text:'鞄の『絆創膏』と消毒シートを出して丁寧に手当てする', next:'sp_bandage', tag:'アイテム使用', itemStyle:true, fx:{ affinity:16, trust:16, guard:-14, intimacy:14 } }
+            : { text:'[要：絆創膏] 持っていればその場ですぐ手当てできた', locked:true, tag:'未所持' },
+          { text:'「すぐ保健室で救急箱借りてくる！」と走って取りに行く', next:'sp_help', fx:{ affinity:11, trust:12, guard:-10, intimacy:7 } },
+          { text:'「ドンマイ、リレー惜しかったな」と軽く声をかける', next:'sp_insensitive', fx:{ affinity:-8, trust:-10, guard:14, intimacy:-4 } }
+        ]
+      };
+    }
+    if (key === 'festival') {
+      return {
+        prompt:'夕立の軒下・どうする？',
+        options:[
+          has('折りたたみ傘')
+            ? { text:'『折りたたみ傘』を広げて「一緒に入ろう」と肩を寄せる', next:'fest_umbrella', tag:'アイテム使用', itemStyle:true, fx:{ affinity:16, trust:14, guard:-12, intimacy:18 } }
+            : { text:'[要：折りたたみ傘] 持っていれば相合い傘で帰れた', locked:true, tag:'未所持' },
+          { text:'自分の上着を栞の肩にかけ、雨が弱まるまで隣で話す', next:'fest_coat', fx:{ affinity:13, trust:13, guard:-10, intimacy:12 } },
+          { text:'「寒いだろ？」と許可なく肩をぐっと抱き寄せる', next:'fest_pushy', fx:{ affinity:-6, trust:-10, guard:18, intimacy:-4 } }
+        ]
+      };
+    }
+    if (key === 'cultural_break') {
+      return {
+        prompt:'【文化祭準備・休憩】疲れた栞へどうする？',
+        options:[
+          has('冷えた缶紅茶')
+            ? { text:'取っておいた『冷えた缶紅茶』を差し入れて一緒に休憩する', next:'cult_tea', tag:'アイテム使用', itemStyle:true, fx:{ affinity:14, trust:12, guard:-8, intimacy:12 } }
+            : { text:'[要：冷えた缶紅茶] 購買で買っていれば差し入れできた', locked:true, tag:'未所持' },
+          { text:'「少し休憩しよう、無理しないで」と窓辺に誘う', next:'cult_rest', fx:{ affinity:10, trust:11, guard:-6, intimacy:8 } },
+          { text:'「時間がないから休憩なしで続けよう」と急かす', next:'cult_push_work', fx:{ affinity:-6, trust:-6, guard:8, intimacy:-4 } }
+        ]
+      };
+    }
+    return { prompt:'選択', options:[] };
+  }
+
+  function showChoices(cfg) {
+    autoMode = false; updateHUD();
+    choicesOverlay.innerHTML = '';
+    const title = document.createElement('div');
+    title.id = 'choice-prompt'; title.textContent = cfg.prompt;
+    choicesOverlay.appendChild(title);
+
+    cfg.options.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'choice-btn' + (opt.itemStyle ? ' item-choice' : '') + (opt.locked ? ' locked' : '');
+      const span = document.createElement('span');
+      span.textContent = opt.text;
+      btn.appendChild(span);
+      if (opt.tag) {
+        const tg = document.createElement('span');
+        tg.className = 'choice-tag'; tg.textContent = opt.tag;
+        btn.appendChild(tg);
+      }
+      if (!opt.locked) {
+        btn.onclick = (e) => {
+          e.stopPropagation(); sound.se('choice');
+          if (opt.onPick) opt.onPick();
+          if (opt.flag) state.flags[opt.flag] = true;
+          if (opt.addItem && !state.items.includes(opt.addItem)) {
+            state.items.push(opt.addItem);
+            pushDelta(`入手: ${opt.addItem}`, 'delta-item');
+          }
+          if (opt.fx) applyEffects(opt.fx);
+          choicesOverlay.classList.remove('active');
+          goToScene(opt.next);
+        };
+      }
+      choicesOverlay.appendChild(btn);
+    });
+    choicesOverlay.classList.add('active');
+  }
+
+  function applyEffects(fx) {
+    const map = [
+      ['affinity', '好感度', false],
+      ['trust', '信頼度', false],
+      ['guard', '警戒度', true],
+      ['intimacy', 'ときめき', false]
+    ];
+    map.forEach(([k, label, inverted]) => {
+      const v = fx[k] || 0;
+      if (!v) return;
+      state[k] += v;
+      const isGood = inverted ? v < 0 : v > 0;
+      pushDelta(`${label} ${v > 0 ? '+' : ''}${v}`, isGood ? 'delta-up' : 'delta-down');
+    });
+    updateHUD();
+  }
+
+  function goToScene(key) {
+    if (key === 'eval_confession') {
+      const pass = state.affinity >= 75 && state.trust >= 65 && state.guard <= 20 && state.intimacy >= 60;
+      if (pass) goToScene('confess_success');
+      else if (state.affinity >= 48 && state.guard <= 40) goToScene('confess_fail_bitter');
+      else goToScene('confess_fail_stranger');
+      return;
+    }
+    state.scene = key; state.idx = 0;
+    showLine();
+  }
+
+  function showEnding(endId) {
+    const end = ENDINGS.find((e) => e.id === endId) || ENDINGS[ENDINGS.length - 1];
+    if (!unlockedEndings.includes(end.id)) {
+      unlockedEndings.push(end.id);
+      store.set('endings', unlockedEndings);
+    }
+    autoMode = false; updateHUD(); sound.se('chime');
+    document.getElementById('ending-badge').textContent = end.tier;
+    document.getElementById('ending-title').textContent = end.title;
+    document.getElementById('ending-subtitle').textContent = end.subtitle;
+    const letterEl = document.getElementById('ending-letter');
+    if (end.letter) {
+      letterEl.style.display = 'block';
+      letterEl.textContent = fmt(end.letter);
+    } else {
+      letterEl.style.display = 'none';
+    }
+    endingOverlay.classList.add('open');
+  }
+
+  function advance() {
+    if (modal.classList.contains('open') || endingOverlay.classList.contains('open') || choicesOverlay.classList.contains('active')) return;
+    if (appEl.classList.contains('ui-hidden')) { appEl.classList.remove('ui-hidden'); return; }
+    if (isTyping) { finishTyping(); return; }
+
+    sound.se('click');
+    const arr = STORY[state.scene];
+    const item = arr[state.idx];
+
+    if (item.action === 'finish_explore_turn') {
+      state.exploreTurns++;
+      if (state.exploreTurns < 2) { openExploreChoices(); return; }
+      goToScene('event_sports');
+      return;
+    }
+    if (item.end) { showEnding(item.end); return; }
+    if (item.next) { goToScene(item.next); return; }
+
+    state.idx++;
+    if (state.idx < arr.length) showLine();
+  }
+
+  /* ===== MODALS ===== */
+  function openModal(title, fn) {
+    autoMode = false; updateHUD();
+    modalTitle.textContent = title; modalBody.innerHTML = ''; fn(modalBody);
+    modal.classList.add('open');
+  }
+  function closeModal() { modal.classList.remove('open'); }
+
+  function openNewGame() {
+    openModal('主人公の名前を入力', (b) => {
+      b.innerHTML = '<p style="margin:0;font-size:13px;color:var(--text-sub);">天宮 栞が呼んでくれるあなたの名前を入力してください。</p>';
+      const inp = document.createElement('input');
+      inp.className = 'name-input'; inp.maxLength = 10; inp.value = (state && state.playerName) || '悠真';
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'menu-btn primary'; btn.style.justifyContent = 'center';
+      btn.textContent = '初対面から物語を始める';
+      btn.onclick = () => {
+        sound.unlock(); sound.se('choice');
+        state = freshState(inp.value.trim() || '悠真');
+        lastStageLv = 2;
+        closeModal();
+        titleScreen.classList.add('hidden');
+        endingOverlay.classList.remove('open');
+        hudPanel.classList.add('visible');
+        dialogueWrap.classList.add('visible');
+        goToScene('prologue');
+      };
+      b.append(inp, btn);
+    });
+  }
+
+  function openSlots(mode) {
+    openModal(mode === 'save' ? 'セーブ（6スロット）' : 'ロード', (b) => {
+      const grid = document.createElement('div'); grid.className = 'slot-grid';
+      for (let i=1; i<=6; i++) {
+        const d = store.get('slot_' + i);
+        const card = document.createElement('div'); card.className = 'slot-card';
+        card.innerHTML = `<div class="slot-title">SLOT ${i}${d ? ' — ' + d.savedAt : ''}</div>
+          <div class="slot-preview">${d ? `${d.state.date} / 好感:${d.state.affinity} 信頼:${d.state.trust} 警戒:${d.state.guard}` : '空きスロット'}</div>`;
+        card.onclick = () => {
+          sound.se('click');
+          if (mode === 'save') {
+            store.set('slot_' + i, { state: JSON.parse(JSON.stringify(state)), savedAt: new Date().toLocaleString('ja-JP') });
+            toast(`スロット ${i} にセーブしました`);
+            openSlots('save');
+          } else {
+            if (!d) { toast('データがありません'); return; }
+            state = d.state; lastStageLv = computeFeelingStage(state).lv;
+            closeModal(); titleScreen.classList.add('hidden'); endingOverlay.classList.remove('open');
+            hudPanel.classList.add('visible'); dialogueWrap.classList.add('visible');
+            showLine(); toast(`スロット ${i} をロードしました`);
+          }
+        };
+        grid.appendChild(card);
+      }
+      b.appendChild(grid);
+    });
+  }
+
+  function openLog() {
+    openModal('会話ログ', (b) => {
+      if (!state || !state.log.length) { b.innerHTML = '<p style="color:var(--text-sub);margin:0;">履歴がありません。</p>'; return; }
+      state.log.slice().reverse().forEach((e) => {
+        const div = document.createElement('div'); div.className = 'log-item';
+        div.innerHTML = `<div class="log-speaker"></div><div class="log-text"></div>`;
+        div.querySelector('.log-speaker').textContent = e.speaker;
+        div.querySelector('.log-text').textContent = e.text;
+        b.appendChild(div);
+      });
+    });
+  }
+
+  function openConfig() {
+    openModal('環境設定 & 画像読み込み診断', (b) => {
+      const rows = [
+        ['文字サイズ', [['小',14],['標準',16],['大',19]], settings.fontSize, (v)=>{settings.fontSize=v; applySettings();}],
+        ['文字速度', [['ゆっくり',40],['標準',24],['速い',10]], settings.textSpeed, (v)=>{settings.textSpeed=v; applySettings();}],
+        ['BGM音量', [['OFF',0],['標準',0.4],['大',0.75]], settings.bgmVol, (v)=>{settings.bgmVol=v; applySettings();}],
+        ['効果音', [['OFF',0],['ON',0.6]], settings.seVol, (v)=>{settings.seVol=v; applySettings(); sound.se('click');}]
+      ];
+      rows.forEach(([lbl, opts, cur, cb]) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.08);';
+        const l = document.createElement('strong'); l.style.fontSize = '13px'; l.textContent = lbl;
+        const g = document.createElement('div'); g.className = 'pill-group';
+        opts.forEach(([t, v]) => {
+          const btn = document.createElement('button'); btn.type='button';
+          btn.className = 'pill-opt' + (cur===v ? ' active' : ''); btn.textContent = t;
+          btn.onclick = () => { cb(v); g.querySelectorAll('.pill-opt').forEach(x=>x.classList.remove('active')); btn.classList.add('active'); };
+          g.appendChild(btn);
+        });
+        row.append(l, g); b.appendChild(row);
+      });
+
+      const h = document.createElement('div');
+      h.style.cssText = 'font-size:12px;font-weight:700;color:var(--accent-soft);margin-top:6px;';
+      h.textContent = './assets/ フォルダ画像読み込み状況（未配置は既存画像で自動代用）';
+      b.appendChild(h);
+
+      const grid = document.createElement('div'); grid.className = 'asset-grid';
+      SPRITE_KEYS.forEach((k) => {
+        const ok = !!assetStatus.sprites[k];
+        const ch = document.createElement('div'); ch.className = 'asset-chip' + (ok ? ' ok' : '');
+        ch.innerHTML = `<span>sprite_${k}</span><strong>${ok ? 'OK' : '代用'}</strong>`;
+        grid.appendChild(ch);
+      });
+      BG_KEYS.forEach((k) => {
+        const ok = !!assetStatus.bgs[k];
+        const ch = document.createElement('div'); ch.className = 'asset-chip' + (ok ? ' ok' : '');
+        ch.innerHTML = `<span>bg_${k}</span><strong>${ok ? 'OK' : '代用'}</strong>`;
+        grid.appendChild(ch);
+      });
+      b.appendChild(grid);
+    });
+  }
+
+  function openGallery() {
+    openModal(`ギャラリー & エンディング (${unlockedEndings.length}/${ENDINGS.length})`, (b) => {
+      const box = document.createElement('div');
+      box.innerHTML = '<div style="font-size:12px;font-weight:700;color:var(--accent-soft);margin-bottom:6px;">立ち絵プレビュー（背景に表示）</div>';
+      const g = document.createElement('div'); g.className = 'pill-group';
+      [['通常','neutral'],['喜','happy'],['怒','angry'],['哀','sad'],['テレ','blush'],['驚き','surprised'],['親密・部屋着','intimate']].forEach(([lbl, k]) => {
+        const btn = document.createElement('button'); btn.type='button'; btn.className='pill-opt'; btn.textContent = lbl;
+        btn.onclick = () => { sound.se('click'); renderSprite(k, 'none'); toast(`立ち絵「${lbl}」表示中`); };
+        g.appendChild(btn);
+      });
+      box.appendChild(g); b.appendChild(box);
+
+      ENDINGS.forEach((e) => {
+        const ok = unlockedEndings.includes(e.id);
+        const card = document.createElement('div'); card.className = 'ending-card' + (ok ? ' unlocked' : '');
+        card.innerHTML = `<div style="font-size:10px;font-weight:700;color:var(--gold);">${e.tier} ${ok ? '★解放済' : '（未解放）'}</div>
+          <div style="font-size:14px;font-weight:700;margin:2px 0;">${ok ? e.title : '？？？'}</div>
+          <div style="font-size:11px;color:var(--text-sub);">${ok ? e.subtitle : '条件ヒント：' + e.hint}</div>`;
+        b.appendChild(card);
+      });
+    });
+  }
+
+  function returnTitle() {
+    autoMode = false; sound.stop();
+    endingOverlay.classList.remove('open');
+    hudPanel.classList.remove('visible');
+    dialogueWrap.classList.remove('visible');
+    choicesOverlay.classList.remove('active');
+    titleScreen.classList.remove('hidden');
+    renderBg('observatory', true);
+    renderSprite('neutral', 'none', 'light-night');
+    tintEl.className = 'tint-night';
+    setParticles('stars');
+  }
+
+  /* ===== EVENTS ===== */
+  dialogueBox.onclick = advance;
+  document.getElementById('ctrl-bar').onclick = (e) => e.stopPropagation();
+  document.getElementById('ui-hidden-hint').onclick = () => appEl.classList.remove('ui-hidden');
+  document.getElementById('btn-auto').onclick = () => { sound.se('click'); autoMode = !autoMode; updateHUD(); if (autoMode && !isTyping) autoTimer = setTimeout(advance, 800); };
+  document.getElementById('btn-log').onclick = () => { sound.se('click'); openLog(); };
+  document.getElementById('btn-save').onclick = () => { sound.se('click'); openSlots('save'); };
+  document.getElementById('btn-load').onclick = () => { sound.se('click'); openSlots('load'); };
+  document.getElementById('btn-hide').onclick = () => { sound.se('click'); appEl.classList.add('ui-hidden'); };
+  document.getElementById('btn-config').onclick = () => { sound.se('click'); openConfig(); };
+  document.getElementById('btn-title').onclick = () => { sound.se('click'); returnTitle(); };
+
+  document.getElementById('title-new').onclick = () => { sound.unlock(); sound.se('click'); openNewGame(); };
+  document.getElementById('title-load').onclick = () => { sound.unlock(); sound.se('click'); openSlots('load'); };
+  document.getElementById('title-gallery').onclick = () => { sound.unlock(); sound.se('click'); openGallery(); };
+  document.getElementById('title-config').onclick = () => { sound.unlock(); sound.se('click'); openConfig(); };
+  document.getElementById('end-to-title').onclick = returnTitle;
+  document.getElementById('end-to-gallery').onclick = () => { endingOverlay.classList.remove('open'); openGallery(); };
+  document.getElementById('modal-close').onclick = closeModal;
+  modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+
+  window.addEventListener('keydown', (e) => {
+    if (modal.classList.contains('open')) { if (e.key === 'Escape') closeModal(); return; }
+    if (!titleScreen.classList.contains('hidden')) return;
+    if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); advance(); }
+  });
+
+  // Initial Title State
+  renderBg('observatory', true);
+  renderSprite('neutral', 'none', 'light-night');
+  tintEl.className = 'tint-night';
+})();
+</script>
+</body>
+</html>
