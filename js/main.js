@@ -2,7 +2,6 @@ import { DEFAULT_CONTROL_MODE, DEFAULT_TUNING, STAGE_CONFIG } from './config/pri
 import {
   createBullet,
   createShelfPrizes,
-  getPrizeMetrics,
   inspectAimTarget,
   stepPhysics,
 } from './engine/physics.js';
@@ -90,20 +89,16 @@ const state = {
   shakeIntensity: 0,
   shakeX: 0,
   shakeY: 0,
+  celebrateFlash: 0,
   breathFactor: 1.0,
-  cameraZoom: 1.0,
-  zoomPivotX: STAGE_CONFIG.width * 0.5,
-  zoomPivotY: 205,
   reticleX: STAGE_CONFIG.width * 0.5,
   reticleY: 205,
-  isTargetLocked: false,
-  lockGraceTimer: 0,
-  lockedPrizeUid: null,
-  isSweetHover: false,
+  isHighHover: false,
   isLowHover: false,
   gunRecoil: 0,
   gunCockAnim: 0,
   particles: [],
+  rings: [],
   popups: [],
   chainFallCounts: new Map(),
 };
@@ -118,7 +113,7 @@ const input = new InputController({
   touchIndicator,
   fireBtn,
   getTuning: () => tuning,
-  getCameraZoom: () => state.cameraZoom,
+  getCameraZoom: () => 1.0,
   clientToStage: (cx, cy) => renderer.clientToStage(cx, cy),
   onFirstGesture: () => audio.unlock(),
   onFire: () => tryFireShot(),
@@ -167,72 +162,20 @@ function fixedUpdate(dt) {
   state.reticleX = clamp(input.aimX + swayX, 12, STAGE_CONFIG.width - 12);
   state.reticleY = clamp(input.aimY + swayY, 44, STAGE_CONFIG.height - 46);
 
-  // 3. 景品ロックオン判定（上端／下端スイートスポット含む）＆深めズームイン制御
-  const isActivelyAiming =
-    (input.mode === 'B' && input.isDirectAiming) ||
-    (input.mode === 'A' && input.isHoldingBreath);
+  // 3. ハイショット（上1/5）／ローショット（下1/5）ホバー判定（カメラズームは固定で視界安定）
+  const hover = inspectAimTarget(world.prizes, state.reticleX, state.reticleY);
+  state.isHighHover = Boolean(hover && hover.isHighShot);
+  state.isLowHover = Boolean(hover && hover.isLowShot);
 
-  // 手ブレが強くてもロックオンしやすいよう、実レティクルと入力基準点の両方で景品ロックを確認
-  const hoverReticle = inspectAimTarget(world.prizes, state.reticleX, state.reticleY);
-  const hoverBase = isActivelyAiming
-    ? inspectAimTarget(world.prizes, input.aimX, input.aimY)
-    : null;
-  const lockTarget = hoverReticle || hoverBase;
-
-  if (lockTarget) {
-    state.isTargetLocked = true;
-    state.lockGraceTimer = 0.24; // 手ブレで一瞬外れてもズームがガタつかない猶予
-    state.lockedPrizeUid = lockTarget.prize.uid;
-  } else if (state.lockGraceTimer > 0 && isActivelyAiming) {
-    state.lockGraceTimer = Math.max(0, state.lockGraceTimer - dt);
-    state.isTargetLocked = state.lockGraceTimer > 0;
-  } else {
-    state.isTargetLocked = false;
-    state.lockGraceTimer = 0;
-    state.lockedPrizeUid = null;
-  }
-
-  state.isSweetHover = Boolean(hoverReticle && hoverReticle.isSweetSpot);
-  state.isLowHover = Boolean(hoverReticle && hoverReticle.isLowShot);
-
-  // ロックオン時はしっかりズームイン（遠い景品を狙い込む手応え）
-  let targetZoom = 1.0;
-  if (isActivelyAiming && state.isTargetLocked) {
-    targetZoom = 1.52;
-  } else if (state.isTargetLocked) {
-    targetZoom = 1.32;
-  } else if (isActivelyAiming) {
-    targetZoom = 1.15;
-  }
-
-  const zoomRate = targetZoom > state.cameraZoom ? 7.5 : 4.5;
-  state.cameraZoom += (targetZoom - state.cameraZoom) * Math.min(1, dt * zoomRate);
-
-  // ズーム中心はロックオン中の景品中心＋入力基準点へ滑らかに追従（手ブレで画面酔いさせない）
-  let desiredPivotX = input.aimX;
-  let desiredPivotY = input.aimY;
-  if (state.isTargetLocked && state.lockedPrizeUid != null) {
-    const lockedPrize = world.prizes.find(
-      (p) => p.uid === state.lockedPrizeUid && p.state === 'standing'
-    );
-    if (lockedPrize) {
-      const m = getPrizeMetrics(lockedPrize);
-      desiredPivotX = m.baseX * 0.65 + input.aimX * 0.35;
-      desiredPivotY = (m.baseY - m.visualHeight * 0.5) * 0.65 + input.aimY * 0.35;
-    }
-  } else if (!isActivelyAiming && !state.isTargetLocked) {
-    desiredPivotX = STAGE_CONFIG.width * 0.5;
-    desiredPivotY = 215;
-  }
-  state.zoomPivotX += (desiredPivotX - state.zoomPivotX) * Math.min(1, dt * 8);
-  state.zoomPivotY += (desiredPivotY - state.zoomPivotY) * Math.min(1, dt * 8);
-
-  // 4. 銃アニメーション減衰
+  // 4. 銃・祝福フラッシュ減衰
   if (state.gunRecoil > 0) {
     state.gunRecoil = Math.max(0, state.gunRecoil - dt * 5.4);
   }
   if (state.gunCockAnim > 0) {
     state.gunCockAnim = Math.max(0, state.gunCockAnim - dt * 4.2);
+  }
+  if (state.celebrateFlash > 0) {
+    state.celebrateFlash = Math.max(0, state.celebrateFlash - dt * 2.8);
   }
 
   // 5. 画面振動減衰
@@ -258,8 +201,9 @@ function fixedUpdate(dt) {
     }
   }
 
-  // 7. パーティクル・ポップアップ更新
+  // 7. パーティクル・リング・ポップアップ更新
   updateParticles(dt);
+  updateRings(dt);
   updatePopups(dt);
 
   // 8. ヒットストップ処理
@@ -277,18 +221,18 @@ function fixedUpdate(dt) {
 
 function handlePhysicsEvent(ev) {
   if (ev.type === 'hit') {
-    const isCritical = ev.isSweetSpot || ev.isLowShot;
+    const isCritical = ev.isHighShot || ev.isLowShot;
     state.hitstopTimer = isCritical ? 0.05 : 0.03;
     addScreenShake(isCritical ? 5.0 : 2.8);
     audio.playHit(ev.material, isCritical);
     audio.vibrate(isCritical ? [20, 20, 32] : 22);
 
-    if (ev.isSweetSpot) {
-      spawnSweetSparks(ev.x, ev.y);
-      spawnPopup(ev.x, ev.y - 14, 'SWEET!', '#ffe066', 16);
+    if (ev.isHighShot) {
+      spawnSweetSparks(ev.x, ev.y, ['#fff5b8', '#ffd447', '#ffae33']);
+      spawnPopup(ev.x, ev.y - 16, 'HIGH SHOT!', '#ffe066', 16, 'rgba(255, 210, 60, 0.75)');
     } else if (ev.isLowShot) {
-      spawnSweetSparks(ev.x, ev.y);
-      spawnPopup(ev.x, ev.y - 12, 'LOW SHOT!', '#ff9d5c', 15);
+      spawnSweetSparks(ev.x, ev.y, ['#ffe4c4', '#ff9d5c', '#ff5733']);
+      spawnPopup(ev.x, ev.y - 14, 'LOW SHOT!', '#ff9252', 16, 'rgba(255, 110, 50, 0.75)');
     } else if (ev.isFollowUp) {
       spawnHitDust(ev.x, ev.y, '#ffd499', 9);
       spawnPopup(ev.x, ev.y - 12, '追い打ち!', '#ffb86c', 13);
@@ -305,6 +249,7 @@ function handlePhysicsEvent(ev) {
   } else if (ev.type === 'fall_start') {
     state.dropCount += 1;
     dropCountEl.textContent = String(state.dropCount);
+    triggerDropCounterPop();
 
     let chainCount = 1;
     if (ev.chainId) {
@@ -316,14 +261,19 @@ function handlePhysicsEvent(ev) {
       }
     }
 
+    // 豪華な落下演出（紙吹雪・キラキラ星・二重リング・祝福フラッシュ・獲得ジングル）
+    spawnDropCelebration(ev.x, ev.y, ev.fallDir, chainCount);
+    state.celebrateFlash = Math.min(1, chainCount >= 2 ? 0.95 : 0.65);
+    audio.playPrizeGet(chainCount);
+    audio.vibrate(chainCount >= 2 ? [18, 25, 30, 25, 40] : [20, 25, 32]);
+    addScreenShake(chainCount >= 2 ? 5.6 : 4.2);
+
     if (chainCount >= 2) {
-      spawnPopup(ev.x, ev.y - 16, `${chainCount} CHAIN!`, '#ff8a4c', 18);
-      spawnSweetSparks(ev.x, ev.y);
-      addScreenShake(4.8);
+      spawnPopup(ev.x, ev.y - 22, `${chainCount} CHAIN!`, '#ff8a4c', 22, 'rgba(255, 120, 40, 0.9)');
     } else if (ev.fallDir === 'front') {
-      spawnPopup(ev.x, ev.y - 10, '前倒れGET!', '#9be8ff', 14);
+      spawnPopup(ev.x, ev.y - 18, '前倒れ GET!', '#9be8ff', 19, 'rgba(110, 220, 255, 0.85)');
     } else {
-      spawnPopup(ev.x, ev.y - 10, 'GET!', '#a8f0c6', 14);
+      spawnPopup(ev.x, ev.y - 18, 'GET!', '#ffe57a', 21, 'rgba(255, 215, 70, 0.85)');
     }
   } else if (ev.type === 'fall_land') {
     audio.playFallLand(ev.material);
@@ -335,7 +285,7 @@ function handlePhysicsEvent(ev) {
   }
 }
 
-// ==================== パーティクル・ポップアップ演出 ====================
+// ==================== パーティクル・リング・ポップアップ演出 ====================
 function spawnMuzzleSmoke(x, y) {
   for (let i = 0; i < 6; i++) {
     state.particles.push({
@@ -353,11 +303,10 @@ function spawnMuzzleSmoke(x, y) {
   }
 }
 
-function spawnSweetSparks(x, y) {
-  const colors = ['#fff5b8', '#ffd447', '#ff8c42'];
+function spawnSweetSparks(x, y, colors = ['#fff5b8', '#ffd447', '#ff8c42']) {
   for (let i = 0; i < 16; i++) {
     const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35;
-    const speed = 70 + Math.random() * 135;
+    const speed = 72 + Math.random() * 135;
     state.particles.push({
       kind: 'spark',
       x,
@@ -369,6 +318,83 @@ function spawnSweetSparks(x, y) {
       color: colors[i % colors.length],
       life: 0.24 + Math.random() * 0.18,
       maxLife: 0.42,
+    });
+  }
+}
+
+/**
+ * 景品落下時の豪華演出（縁日紙吹雪＋キラキラ星＋光の衝撃波リング）
+ */
+function spawnDropCelebration(x, y, fallDir, chainCount) {
+  const isChain = chainCount >= 2;
+  const ringMainColor = isChain ? '#ff7b42' : fallDir === 'front' ? '#7ce8ff' : '#ffe066';
+
+  // 1. 広がる光の衝撃波リング（2重）
+  state.rings.push({
+    x,
+    y,
+    startRadius: 8,
+    endRadius: isChain ? 74 : 56,
+    lineWidth: isChain ? 4.2 : 3.2,
+    color: ringMainColor,
+    life: 0.42,
+    maxLife: 0.42,
+  });
+  state.rings.push({
+    x,
+    y,
+    startRadius: 4,
+    endRadius: isChain ? 48 : 36,
+    lineWidth: 2.2,
+    color: '#fff6d6',
+    life: 0.3,
+    maxLife: 0.3,
+  });
+
+  // 2. カラフルな縁日紙吹雪（ひらひら回転しながら舞う）
+  const confettiColors = ['#ffd447', '#ff5947', '#7de2ff', '#ff9ec7', '#fff6dc', '#8ff0a4'];
+  const confettiCount = isChain ? 30 : 20;
+  for (let i = 0; i < confettiCount; i++) {
+    const angle = -Math.PI * 0.5 + (Math.random() - 0.5) * Math.PI * 1.45;
+    const speed = 65 + Math.random() * 145;
+    state.particles.push({
+      kind: 'confetti',
+      x: x + (Math.random() - 0.5) * 16,
+      y: y + (Math.random() - 0.5) * 12,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 45,
+      gravity: 195,
+      drag: 1.9,
+      w: 5.5 + Math.random() * 3.5,
+      h: 3.0 + Math.random() * 2.2,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 13,
+      flipPhase: Math.random() * Math.PI * 2,
+      color: confettiColors[i % confettiColors.length],
+      life: 0.72 + Math.random() * 0.42,
+      maxLife: 1.14,
+    });
+  }
+
+  // 3. 放射状のキラキラ十字スター粒
+  const starCount = isChain ? 14 : 9;
+  for (let i = 0; i < starCount; i++) {
+    const angle = (Math.PI * 2 * i) / starCount + (Math.random() - 0.5) * 0.3;
+    const speed = 50 + Math.random() * 105;
+    state.particles.push({
+      kind: 'star',
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 20,
+      gravity: 90,
+      drag: 2.4,
+      size: 3.2 + Math.random() * 2.2,
+      rot: Math.random() * Math.PI,
+      rotSpeed: (Math.random() - 0.5) * 6,
+      color: i % 2 === 0 ? '#fff6bd' : ringMainColor,
+      life: 0.45 + Math.random() * 0.25,
+      maxLife: 0.7,
     });
   }
 }
@@ -408,16 +434,17 @@ function spawnCorkBounce(x, y) {
   spawnHitDust(x, y, 'rgba(255, 240, 220, 0.7)', 4);
 }
 
-function spawnPopup(x, y, text, color, size) {
+function spawnPopup(x, y, text, color, size, glow = '') {
   state.popups.push({
-    x: clamp(x, 42, STAGE_CONFIG.width - 42),
+    x: clamp(x, 54, STAGE_CONFIG.width - 54),
     y: clamp(y, 58, STAGE_CONFIG.height - 80),
     text,
     color,
     size,
-    vy: -38,
-    life: 0.78,
-    maxLife: 0.78,
+    glow,
+    vy: -42,
+    life: 0.9,
+    maxLife: 0.9,
   });
 }
 
@@ -429,9 +456,26 @@ function updateParticles(dt) {
       state.particles.splice(i, 1);
       continue;
     }
+    if (p.drag) {
+      const factor = Math.exp(-p.drag * dt);
+      p.vx *= factor;
+      p.vy *= factor;
+    }
     p.vy += p.gravity * dt;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+    if (p.rotSpeed) {
+      p.rot = (p.rot || 0) + p.rotSpeed * dt;
+    }
+  }
+}
+
+function updateRings(dt) {
+  for (let i = state.rings.length - 1; i >= 0; i--) {
+    state.rings[i].life -= dt;
+    if (state.rings[i].life <= 0) {
+      state.rings.splice(i, 1);
+    }
   }
 }
 
@@ -460,6 +504,18 @@ function triggerReloadReadyFlash() {
   reloadFlashTimer = setTimeout(() => {
     reloadFill.classList.remove('ready-flash');
   }, 180);
+}
+
+let dropPopTimer = null;
+function triggerDropCounterPop() {
+  dropCountEl.classList.remove('pop');
+  // 強制リフローで連続落下でも毎回アニメーション発火
+  void dropCountEl.offsetWidth;
+  dropCountEl.classList.add('pop');
+  clearTimeout(dropPopTimer);
+  dropPopTimer = setTimeout(() => {
+    dropCountEl.classList.remove('pop');
+  }, 320);
 }
 
 let hintTimer = null;
@@ -690,20 +746,18 @@ function frame(now) {
     prizes: world.prizes,
     activeBullet: world.activeBullet,
     particles: state.particles,
+    rings: state.rings,
     popups: state.popups,
     reticleX: state.reticleX,
     reticleY: state.reticleY,
     isHoldingBreath: input.isHoldingBreath,
-    isTargetLocked: state.isTargetLocked,
-    isSweetHover: state.isSweetHover,
+    isHighHover: state.isHighHover,
     isLowHover: state.isLowHover,
     mode: input.mode,
     isDirectAiming: input.isDirectAiming,
     directFingerStageX: input.directFingerStageX,
     directFingerStageY: input.directFingerStageY,
-    cameraZoom: state.cameraZoom,
-    zoomPivotX: state.zoomPivotX,
-    zoomPivotY: state.zoomPivotY,
+    celebrateFlash: state.celebrateFlash,
     shakeX: state.shakeX,
     shakeY: state.shakeY,
     gunRecoil: state.gunRecoil,

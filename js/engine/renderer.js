@@ -70,20 +70,13 @@ export class StageRenderer {
     ctx.fillStyle = outerGrad;
     ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
 
-    // 論理座標空間へ移動＋ロックオン深ズーム＋画面振動
-    const zoom = state.cameraZoom || 1;
+    // 論理座標空間へ移動＋画面振動のみ（視界がぐわんぐわんしないようズームは固定1.0）
     const shakeX = state.shakeX || 0;
     const shakeY = state.shakeY || 0;
 
     ctx.translate(this.viewOffsetX, this.viewOffsetY);
     ctx.scale(this.viewScale, this.viewScale);
-
-    // 滑らかなカメラピボットを中心にズームイン（手ブレで画面酔いさせない）
-    const pivotX = state.zoomPivotX ?? W * 0.5;
-    const pivotY = state.zoomPivotY ?? H * 0.45;
-    ctx.translate(pivotX + shakeX, pivotY + shakeY);
-    ctx.scale(zoom, zoom);
-    ctx.translate(-pivotX, -pivotY);
+    ctx.translate(shakeX, shakeY);
 
     // 1. 夕暮れ〜夜の縁日背景・屋台奥壁・提灯
     this._drawEnnichiBackground(ctx, W, H, state.time);
@@ -120,37 +113,41 @@ export class StageRenderer {
       this._drawBullet(ctx, state.activeBullet);
     }
 
-    // 12. パーティクル
+    // 12. 落下時の衝撃波リング
+    if (state.rings && state.rings.length > 0) {
+      this._drawRings(ctx, state.rings);
+    }
+
+    // 13. パーティクル（火花・塵・煙・紙吹雪・キラキラ星）
     this._drawParticles(ctx, state.particles);
 
-    // 13. ポップアップテキスト
+    // 14. ポップアップテキスト
     this._drawPopups(ctx, state.popups);
 
-    // 14. 極小レティクル（照準）
+    // 15. 極小レティクル（照準）
     this._drawReticle(ctx, state);
 
-    // 15. 画面下端手前の一人称コルク銃シルエット
+    // 16. 画面下端手前の一人称コルク銃シルエット
     this._drawCorkGun(ctx, state);
 
     ctx.restore();
 
-    // 16. ロックオン／ズームイン時の集中ビネット
-    const zoomIntensity = Math.max(0, Math.min(1, (zoom - 1) / 0.5));
-    if (zoomIntensity > 0.02) {
+    // 17. 景品落下時の淡い祝福フラッシュ（視界を揺らさず達成感だけ演出）
+    if (state.celebrateFlash > 0.01) {
       ctx.save();
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       const rad = Math.max(this.cssWidth, this.cssHeight) * 0.72;
-      const vGrad = ctx.createRadialGradient(
+      const g = ctx.createRadialGradient(
         this.cssWidth * 0.5,
-        this.cssHeight * 0.48,
-        rad * 0.34,
+        this.cssHeight * 0.45,
+        rad * 0.15,
         this.cssWidth * 0.5,
-        this.cssHeight * 0.48,
+        this.cssHeight * 0.45,
         rad
       );
-      vGrad.addColorStop(0, 'rgba(0,0,0,0)');
-      vGrad.addColorStop(1, `rgba(10, 4, 14, ${(zoomIntensity * 0.46).toFixed(3)})`);
-      ctx.fillStyle = vGrad;
+      g.addColorStop(0, `rgba(255, 224, 128, ${(state.celebrateFlash * 0.16).toFixed(3)})`);
+      g.addColorStop(1, `rgba(255, 138, 66, ${(state.celebrateFlash * 0.24).toFixed(3)})`);
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
       ctx.restore();
     }
@@ -710,6 +707,22 @@ export class StageRenderer {
     ctx.restore();
   }
 
+  _drawRings(ctx, rings) {
+    for (const r of rings) {
+      const progress = 1 - r.life / r.maxLife;
+      const radius = r.startRadius + (r.endRadius - r.startRadius) * (1 - Math.pow(1 - progress, 2.5));
+      const alpha = Math.max(0, (1 - progress) * 0.85);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = Math.max(1, r.lineWidth * (1 - progress * 0.7));
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   _drawParticles(ctx, particles) {
     for (const p of particles) {
       const alpha = Math.max(0, p.life / p.maxLife);
@@ -723,6 +736,31 @@ export class StageRenderer {
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025);
         ctx.stroke();
+      } else if (p.kind === 'confetti') {
+        // 回転しながらひらひら舞う縁日紙吹雪
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot || 0);
+        const flip = Math.cos((p.flipPhase || 0) + p.life * 14);
+        ctx.scale(1, Math.max(0.25, Math.abs(flip)));
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
+      } else if (p.kind === 'star') {
+        // キラッと光る十字スター粒
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot || 0);
+        const s = p.size * (0.7 + alpha * 0.5);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 1.9);
+        ctx.lineTo(s * 0.42, -s * 0.42);
+        ctx.lineTo(s * 1.9, 0);
+        ctx.lineTo(s * 0.42, s * 0.42);
+        ctx.lineTo(0, s * 1.9);
+        ctx.lineTo(-s * 0.42, s * 0.42);
+        ctx.lineTo(-s * 1.9, 0);
+        ctx.lineTo(-s * 0.42, -s * 0.42);
+        ctx.closePath();
+        ctx.fill();
       } else if (p.kind === 'smoke') {
         ctx.fillStyle = p.color;
         ctx.beginPath();
@@ -740,18 +778,23 @@ export class StageRenderer {
 
   _drawPopups(ctx, popups) {
     for (const pop of popups) {
-      const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.6);
-      const scale =
-        0.85 + Math.sin(Math.min(1, (1 - pop.life / pop.maxLife) * 4) * Math.PI * 0.5) * 0.2;
+      const t = 1 - pop.life / pop.maxLife;
+      const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.7);
+      // 出現直後にポンッと大きく弾むイージング
+      const bounce = t < 0.2 ? 0.72 + (t / 0.2) * 0.45 : 1.17 - Math.min(0.17, (t - 0.2) * 0.45);
       ctx.save();
       ctx.globalAlpha = Math.max(0, alpha);
       ctx.translate(pop.x, pop.y);
-      ctx.scale(scale, scale);
+      ctx.scale(bounce, bounce);
       ctx.font = `900 ${pop.size}px -apple-system, BlinkMacSystemFont, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = 'rgba(20, 8, 12, 0.88)';
+      if (pop.glow) {
+        ctx.shadowColor = pop.glow;
+        ctx.shadowBlur = 12;
+      }
+      ctx.lineWidth = pop.size >= 18 ? 4.5 : 3.5;
+      ctx.strokeStyle = 'rgba(20, 8, 12, 0.92)';
       ctx.strokeText(pop.text, 0, 0);
       ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, 0, 0);
@@ -760,21 +803,19 @@ export class StageRenderer {
   }
 
   /**
-   * 極小・精密な照準マーク（小さめサイズで狙いづらさとスナイプ感を両立）
+   * 極小・精密な照準マーク（上下1/5のハイ／ロー判定に色反応）
    */
   _drawReticle(ctx, state) {
     const {
       reticleX: rx,
       reticleY: ry,
       isHoldingBreath,
-      isTargetLocked,
-      isSweetHover,
+      isHighHover,
       isLowHover,
       mode,
       isDirectAiming,
     } = state;
 
-    // モードBドラッグ中：指位置から照準までのごく淡いガイド線
     if (mode === 'B' && isDirectAiming) {
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 224, 160, 0.28)';
@@ -794,14 +835,13 @@ export class StageRenderer {
     }
 
     const dimAlpha = mode === 'B' && !isDirectAiming ? 0.3 : 0.95;
-    // 従来（19px / 13px）から大幅に小型化（10px / 6.5px）
-    const radius = isTargetLocked || isHoldingBreath ? 6.5 : 10;
-    const isSpot = isSweetHover || isLowHover;
-    const mainColor = isSweetHover
+    const isSpot = isHighHover || isLowHover;
+    const radius = isHoldingBreath ? 7.2 : 9.5;
+    const mainColor = isHighHover
       ? '#ffe066'
       : isLowHover
-        ? '#ff9d5c'
-        : isTargetLocked || isHoldingBreath
+        ? '#ff8c52'
+        : isHoldingBreath
           ? '#ffd88a'
           : '#fff5e4';
 
@@ -818,7 +858,7 @@ export class StageRenderer {
 
     // 極細メインリング
     ctx.strokeStyle = mainColor;
-    ctx.lineWidth = isTargetLocked ? 1.35 : 1.05;
+    ctx.lineWidth = isSpot ? 1.4 : 1.05;
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.stroke();
@@ -855,7 +895,7 @@ export class StageRenderer {
     });
 
     // 極小センタードット
-    ctx.fillStyle = isSpot ? '#ff7033' : '#ff4733';
+    ctx.fillStyle = isHighHover ? '#ffdd33' : isLowHover ? '#ff6a2b' : '#ff4733';
     ctx.beginPath();
     ctx.arc(0, 0, isSpot ? 1.7 : 1.25, 0, Math.PI * 2);
     ctx.fill();

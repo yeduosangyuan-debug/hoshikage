@@ -321,6 +321,34 @@ export class AudioEngine {
   }
 
   /**
+   * 景品落下獲得時の華やかな縁日風ジングル（「チリン♪」和音アルペジオ）
+   */
+  playPrizeGet(chainCount = 1) {
+    if (!this._ensureReady()) return;
+    const now = this.ctx.currentTime;
+    const pitchBoost = Math.pow(1.08, Math.min(4, Math.max(0, chainCount - 1)));
+    // ヨナ抜き音階（和風・縁日感のある明るい響き：C6 - E6 - G6 - C7）
+    const notes = chainCount >= 2 ? [1046.5, 1318.5, 1568.0, 2093.0] : [1046.5, 1318.5, 1568.0];
+
+    notes.forEach((baseFreq, idx) => {
+      const t = now + idx * 0.055;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq * pitchBoost, t);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(idx === notes.length - 1 ? 0.16 : 0.12, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  }
+
+  /**
    * 景品補充の軽い木音
    */
   playRestock() {

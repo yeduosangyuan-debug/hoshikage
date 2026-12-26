@@ -199,6 +199,13 @@ body {
   color: var(--cream);
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+
+.counter-value.pop {
+  transform: scale(1.42);
+  color: var(--gold);
+  text-shadow: 0 0 10px rgba(255, 212, 121, 0.9);
 }
 
 .status-actions {

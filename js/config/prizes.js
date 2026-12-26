@@ -6,16 +6,16 @@
 export const STAGE_CONFIG = {
   width: 390,
   height: 440,
-  // 元の景品を遠めの位置・サイズに配置（ロックオンズームで狙い込む前提の距離感）
+  // 遠めの位置・サイズで狙いごたえを保つ2段棚設定
   shelves: [
     {
       index: 0,
       label: '上段',
       frontY: 186,
       backY: 164,
-      leftX: 48,
-      rightX: 342,
-      depthScale: 0.68,
+      leftX: 46,
+      rightX: 344,
+      depthScale: 0.70,
       flightTime: 0.176,
     },
     {
@@ -23,9 +23,9 @@ export const STAGE_CONFIG = {
       label: '下段',
       frontY: 294,
       backY: 270,
-      leftX: 40,
-      rightX: 350,
-      depthScale: 0.78,
+      leftX: 38,
+      rightX: 352,
+      depthScale: 0.80,
       flightTime: 0.146,
     },
   ],
@@ -67,14 +67,14 @@ export const PRIZE_CATALOG = {
     height: 60,
     depth: 22,
     mass: 0.78,
-    friction: 0.82,
+    friction: 0.70,
     comHeight: 0.52,
     tipAngleZ: 0.42,
     tipAngleFrontZ: 0.44,
     tipAngleX: 0.46,
     restoringK: 17.0,
     angularDamping: 0.78,
-    slideScale: 0.45,
+    slideScale: 0.58,
     palette: {
       main: '#f2b830',
       shade: '#c98618',
@@ -93,14 +93,14 @@ export const PRIZE_CATALOG = {
     height: 76,
     depth: 24,
     mass: 0.92,
-    friction: 0.76,
+    friction: 0.64,
     comHeight: 0.62,
     tipAngleZ: 0.33,
     tipAngleFrontZ: 0.35,
     tipAngleX: 0.27,
     restoringK: 14.8,
     angularDamping: 0.68,
-    slideScale: 0.42,
+    slideScale: 0.54,
     palette: {
       main: '#7dd4eb',
       shade: '#3f93b5',
@@ -119,14 +119,14 @@ export const PRIZE_CATALOG = {
     height: 54,
     depth: 34,
     mass: 1.42,
-    friction: 0.92,
+    friction: 0.78,
     comHeight: 0.46,
     tipAngleZ: 0.52,
     tipAngleFrontZ: 0.54,
     tipAngleX: 0.56,
     restoringK: 21.5,
     angularDamping: 0.95,
-    slideScale: 0.35,
+    slideScale: 0.50,
     palette: {
       main: '#b57b4a',
       shade: '#7c4c28',
@@ -138,18 +138,18 @@ export const PRIZE_CATALOG = {
 };
 
 /**
- * 2段棚の初期配置（計8個・遠距離スケールに合わせて間隔調整）
+ * 2段棚の初期配置（計8個）
  */
 export const INITIAL_SHELF_LAYOUT = [
   // 上段（shelfIndex: 0）
-  { type: 'ramune',  shelfIndex: 0, x: 104, z: 0.32 },
+  { type: 'ramune',  shelfIndex: 0, x: 102, z: 0.32 },
   { type: 'caramel', shelfIndex: 0, x: 146, z: 0.32 },
   { type: 'woodbox', shelfIndex: 0, x: 208, z: 0.30 },
   { type: 'caramel', shelfIndex: 0, x: 274, z: 0.32 },
 
   // 下段（shelfIndex: 1）
-  { type: 'woodbox', shelfIndex: 1, x: 98,  z: 0.30 },
+  { type: 'woodbox', shelfIndex: 1, x: 96,  z: 0.30 },
   { type: 'ramune',  shelfIndex: 1, x: 164, z: 0.32 },
   { type: 'ramune',  shelfIndex: 1, x: 206, z: 0.32 },
-  { type: 'caramel', shelfIndex: 1, x: 254, z: 0.32 },
+  { type: 'caramel', shelfIndex: 1, x: 256, z: 0.32 },
 ];
