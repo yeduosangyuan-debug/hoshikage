@@ -1,7 +1,8 @@
-import { DEFAULT_TUNING, STAGE_CONFIG } from './config/prizes.js';
+import { DEFAULT_CONTROL_MODE, DEFAULT_TUNING, STAGE_CONFIG } from './config/prizes.js';
 import {
   createBullet,
   createShelfPrizes,
+  getPrizeMetrics,
   inspectAimTarget,
   stepPhysics,
 } from './engine/physics.js';
@@ -12,7 +13,7 @@ import { StageRenderer } from './engine/renderer.js';
 const FIXED_DT = 1 / 60;
 const BASE_SWAY_X = 15.5;
 const BASE_SWAY_Y = 9.2;
-const BREATH_SWAY_RATIO = 0.2; // 息止め時は手ブレを1/5（1/4以下）に減少
+const BREATH_SWAY_RATIO = 0.22; // 息止め時は手ブレを1/4以下に減少
 
 // ==================== DOM参照 ====================
 const canvas = document.getElementById('game-canvas');
@@ -89,16 +90,22 @@ const state = {
   shakeIntensity: 0,
   shakeX: 0,
   shakeY: 0,
-  breathFactor: 1.0, // 1.0=通常, BREATH_SWAY_RATIO=息止め
-  breathZoom: 0.0,   // 0..1
+  breathFactor: 1.0,
+  cameraZoom: 1.0,
+  zoomPivotX: STAGE_CONFIG.width * 0.5,
+  zoomPivotY: 205,
   reticleX: STAGE_CONFIG.width * 0.5,
-  reticleY: 215,
+  reticleY: 205,
+  isTargetLocked: false,
+  lockGraceTimer: 0,
+  lockedPrizeUid: null,
   isSweetHover: false,
+  isLowHover: false,
   gunRecoil: 0,
   gunCockAnim: 0,
   particles: [],
   popups: [],
-  chainFallCounts: new Map(), // chainId -> 落下数
+  chainFallCounts: new Map(),
 };
 
 const audio = new AudioEngine();
@@ -111,6 +118,7 @@ const input = new InputController({
   touchIndicator,
   fireBtn,
   getTuning: () => tuning,
+  getCameraZoom: () => state.cameraZoom,
   clientToStage: (cx, cy) => renderer.clientToStage(cx, cy),
   onFirstGesture: () => audio.unlock(),
   onFire: () => tryFireShot(),
@@ -120,22 +128,18 @@ const input = new InputController({
 function tryFireShot() {
   audio.unlock();
 
-  // 装填完了前、または前回の弾がまだ飛行中なら撃たない（1回1発の絶対ルール）
   if (!state.reloadReady) return;
   if (world.activeBullet && !world.activeBullet.resolved) return;
 
-  // 銃口位置を現在の照準方向に少し追従させた位置から発射
   const normX = (state.reticleX - STAGE_CONFIG.width * 0.5) / (STAGE_CONFIG.width * 0.5);
   const muzzleX = STAGE_CONFIG.muzzleOrigin.x + normX * 22;
   const muzzleY = STAGE_CONFIG.muzzleOrigin.y - 54;
 
   world.activeBullet = createBullet(state.reticleX, state.reticleY, muzzleX, muzzleY, tuning);
 
-  // 装填開始
   state.reloadReady = false;
   state.reloadElapsed = 0;
 
-  // 反動・煙・効果音・ハプティクス
   state.gunRecoil = 1.0;
   addScreenShake(3.2);
   spawnMuzzleSmoke(muzzleX, muzzleY);
@@ -148,11 +152,9 @@ function fixedUpdate(dt) {
   state.time += dt;
   input.update(dt);
 
-  // 1. 息止め補間（手ブレ減少＆わずかなズームイン）
+  // 1. 息止め補間（手ブレ減少）
   const targetBreath = input.isHoldingBreath ? BREATH_SWAY_RATIO : 1.0;
   state.breathFactor += (targetBreath - state.breathFactor) * Math.min(1, dt * 11);
-  const targetZoom = input.isHoldingBreath ? 1.0 : 0.0;
-  state.breathZoom += (targetZoom - state.breathZoom) * Math.min(1, dt * 9);
 
   // 2. 8の字リサージュ曲線＋微ノイズによる手ブレ（スウェイ）
   const t = state.time;
@@ -165,11 +167,67 @@ function fixedUpdate(dt) {
   state.reticleX = clamp(input.aimX + swayX, 12, STAGE_CONFIG.width - 12);
   state.reticleY = clamp(input.aimY + swayY, 44, STAGE_CONFIG.height - 46);
 
-  // 照準が景品の上部25%に重なっているか確認
-  const hover = inspectAimTarget(world.prizes, state.reticleX, state.reticleY);
-  state.isSweetHover = Boolean(hover && hover.isSweetSpot);
+  // 3. 景品ロックオン判定（上端／下端スイートスポット含む）＆深めズームイン制御
+  const isActivelyAiming =
+    (input.mode === 'B' && input.isDirectAiming) ||
+    (input.mode === 'A' && input.isHoldingBreath);
 
-  // 3. 銃アニメーション減衰
+  // 手ブレが強くてもロックオンしやすいよう、実レティクルと入力基準点の両方で景品ロックを確認
+  const hoverReticle = inspectAimTarget(world.prizes, state.reticleX, state.reticleY);
+  const hoverBase = isActivelyAiming
+    ? inspectAimTarget(world.prizes, input.aimX, input.aimY)
+    : null;
+  const lockTarget = hoverReticle || hoverBase;
+
+  if (lockTarget) {
+    state.isTargetLocked = true;
+    state.lockGraceTimer = 0.24; // 手ブレで一瞬外れてもズームがガタつかない猶予
+    state.lockedPrizeUid = lockTarget.prize.uid;
+  } else if (state.lockGraceTimer > 0 && isActivelyAiming) {
+    state.lockGraceTimer = Math.max(0, state.lockGraceTimer - dt);
+    state.isTargetLocked = state.lockGraceTimer > 0;
+  } else {
+    state.isTargetLocked = false;
+    state.lockGraceTimer = 0;
+    state.lockedPrizeUid = null;
+  }
+
+  state.isSweetHover = Boolean(hoverReticle && hoverReticle.isSweetSpot);
+  state.isLowHover = Boolean(hoverReticle && hoverReticle.isLowShot);
+
+  // ロックオン時はしっかりズームイン（遠い景品を狙い込む手応え）
+  let targetZoom = 1.0;
+  if (isActivelyAiming && state.isTargetLocked) {
+    targetZoom = 1.52;
+  } else if (state.isTargetLocked) {
+    targetZoom = 1.32;
+  } else if (isActivelyAiming) {
+    targetZoom = 1.15;
+  }
+
+  const zoomRate = targetZoom > state.cameraZoom ? 7.5 : 4.5;
+  state.cameraZoom += (targetZoom - state.cameraZoom) * Math.min(1, dt * zoomRate);
+
+  // ズーム中心はロックオン中の景品中心＋入力基準点へ滑らかに追従（手ブレで画面酔いさせない）
+  let desiredPivotX = input.aimX;
+  let desiredPivotY = input.aimY;
+  if (state.isTargetLocked && state.lockedPrizeUid != null) {
+    const lockedPrize = world.prizes.find(
+      (p) => p.uid === state.lockedPrizeUid && p.state === 'standing'
+    );
+    if (lockedPrize) {
+      const m = getPrizeMetrics(lockedPrize);
+      desiredPivotX = m.baseX * 0.65 + input.aimX * 0.35;
+      desiredPivotY = (m.baseY - m.visualHeight * 0.5) * 0.65 + input.aimY * 0.35;
+    }
+  } else if (!isActivelyAiming && !state.isTargetLocked) {
+    desiredPivotX = STAGE_CONFIG.width * 0.5;
+    desiredPivotY = 215;
+  }
+  state.zoomPivotX += (desiredPivotX - state.zoomPivotX) * Math.min(1, dt * 8);
+  state.zoomPivotY += (desiredPivotY - state.zoomPivotY) * Math.min(1, dt * 8);
+
+  // 4. 銃アニメーション減衰
   if (state.gunRecoil > 0) {
     state.gunRecoil = Math.max(0, state.gunRecoil - dt * 5.4);
   }
@@ -177,7 +235,7 @@ function fixedUpdate(dt) {
     state.gunCockAnim = Math.max(0, state.gunCockAnim - dt * 4.2);
   }
 
-  // 4. 画面振動減衰
+  // 5. 画面振動減衰
   if (state.shakeIntensity > 0.05) {
     state.shakeX = (Math.random() * 2 - 1) * state.shakeIntensity;
     state.shakeY = (Math.random() * 2 - 1) * state.shakeIntensity;
@@ -188,7 +246,7 @@ function fixedUpdate(dt) {
     state.shakeY = 0;
   }
 
-  // 5. 装填（コッキング）進行
+  // 6. 装填（コッキング）進行
   if (!state.reloadReady) {
     state.reloadElapsed += dt;
     if (state.reloadElapsed >= tuning.reloadTime) {
@@ -200,17 +258,17 @@ function fixedUpdate(dt) {
     }
   }
 
-  // 6. パーティクル・ポップアップ更新（ヒットストップ中もわずかに生かす）
+  // 7. パーティクル・ポップアップ更新
   updateParticles(dt);
   updatePopups(dt);
 
-  // 7. ヒットストップ処理（通常30ms / スイートスポット50ms）
+  // 8. ヒットストップ処理
   if (state.hitstopTimer > 0) {
     state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
     return;
   }
 
-  // 8. 2.5D物理ステップ実行＆イベント処理
+  // 9. 2.5D物理ステップ実行＆イベント処理
   const events = stepPhysics(world, dt, tuning);
   for (const ev of events) {
     handlePhysicsEvent(ev);
@@ -219,22 +277,23 @@ function fixedUpdate(dt) {
 
 function handlePhysicsEvent(ev) {
   if (ev.type === 'hit') {
-    // ヒットストップ（スイートスポット50ms / 通常30ms）
-    state.hitstopTimer = ev.isSweetSpot ? 0.05 : 0.03;
-    addScreenShake(ev.isSweetSpot ? 5.2 : 3.0);
-    audio.playHit(ev.material, ev.isSweetSpot);
-    audio.vibrate(ev.isSweetSpot ? [20, 20, 32] : 24);
+    const isCritical = ev.isSweetSpot || ev.isLowShot;
+    state.hitstopTimer = isCritical ? 0.05 : 0.03;
+    addScreenShake(isCritical ? 5.0 : 2.8);
+    audio.playHit(ev.material, isCritical);
+    audio.vibrate(isCritical ? [20, 20, 32] : 22);
 
     if (ev.isSweetSpot) {
       spawnSweetSparks(ev.x, ev.y);
-      spawnPopup(ev.x, ev.y - 16, 'SWEET!', '#ffe066', 18);
+      spawnPopup(ev.x, ev.y - 14, 'SWEET!', '#ffe066', 16);
+    } else if (ev.isLowShot) {
+      spawnSweetSparks(ev.x, ev.y);
+      spawnPopup(ev.x, ev.y - 12, 'LOW SHOT!', '#ff9d5c', 15);
     } else if (ev.isFollowUp) {
       spawnHitDust(ev.x, ev.y, '#ffd499', 9);
-      spawnPopup(ev.x, ev.y - 14, '追い打ち!', '#ffb86c', 14);
-    } else if (ev.isLowerHalf) {
-      spawnHitDust(ev.x, ev.y, '#e8d8c8', 7);
+      spawnPopup(ev.x, ev.y - 12, '追い打ち!', '#ffb86c', 13);
     } else {
-      spawnHitDust(ev.x, ev.y, '#fff0cc', 10);
+      spawnHitDust(ev.x, ev.y, '#fff0cc', 8);
     }
   } else if (ev.type === 'miss') {
     audio.playMiss();
@@ -247,7 +306,6 @@ function handlePhysicsEvent(ev) {
     state.dropCount += 1;
     dropCountEl.textContent = String(state.dropCount);
 
-    // ドミノ連鎖カウント
     let chainCount = 1;
     if (ev.chainId) {
       chainCount = (state.chainFallCounts.get(ev.chainId) || 0) + 1;
@@ -259,11 +317,13 @@ function handlePhysicsEvent(ev) {
     }
 
     if (chainCount >= 2) {
-      spawnPopup(ev.x, ev.y - 18, `${chainCount} CHAIN!`, '#ff8a4c', 20);
+      spawnPopup(ev.x, ev.y - 16, `${chainCount} CHAIN!`, '#ff8a4c', 18);
       spawnSweetSparks(ev.x, ev.y);
       addScreenShake(4.8);
+    } else if (ev.fallDir === 'front') {
+      spawnPopup(ev.x, ev.y - 10, '前倒れGET!', '#9be8ff', 14);
     } else {
-      spawnPopup(ev.x, ev.y - 12, 'GET!', '#a8f0c6', 15);
+      spawnPopup(ev.x, ev.y - 10, 'GET!', '#a8f0c6', 14);
     }
   } else if (ev.type === 'fall_land') {
     audio.playFallLand(ev.material);
@@ -297,15 +357,15 @@ function spawnSweetSparks(x, y) {
   const colors = ['#fff5b8', '#ffd447', '#ff8c42'];
   for (let i = 0; i < 16; i++) {
     const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35;
-    const speed = 75 + Math.random() * 145;
+    const speed = 70 + Math.random() * 135;
     state.particles.push({
       kind: 'spark',
       x,
       y,
       vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 25,
+      vy: Math.sin(angle) * speed - 22,
       gravity: 240,
-      size: 2.2 + Math.random() * 1.4,
+      size: 2.0 + Math.random() * 1.2,
       color: colors[i % colors.length],
       life: 0.24 + Math.random() * 0.18,
       maxLife: 0.42,
@@ -316,7 +376,7 @@ function spawnSweetSparks(x, y) {
 function spawnHitDust(x, y, color, count) {
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const speed = 35 + Math.random() * 85;
+    const speed = 35 + Math.random() * 80;
     state.particles.push({
       kind: 'dot',
       x,
@@ -324,7 +384,7 @@ function spawnHitDust(x, y, color, count) {
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed - 20,
       gravity: 220,
-      size: 2 + Math.random() * 2.2,
+      size: 1.8 + Math.random() * 2.0,
       color,
       life: 0.22 + Math.random() * 0.18,
       maxLife: 0.4,
@@ -333,7 +393,6 @@ function spawnHitDust(x, y, color, count) {
 }
 
 function spawnCorkBounce(x, y) {
-  // 外れて跳ね返るコルク粒＋小さな埃
   state.particles.push({
     kind: 'dot',
     x,
@@ -341,7 +400,7 @@ function spawnCorkBounce(x, y) {
     vx: (Math.random() - 0.5) * 90,
     vy: -70 - Math.random() * 40,
     gravity: 380,
-    size: 4.2,
+    size: 3.8,
     color: '#d49a62',
     life: 0.42,
     maxLife: 0.42,
@@ -356,7 +415,7 @@ function spawnPopup(x, y, text, color, size) {
     text,
     color,
     size,
-    vy: -42,
+    vy: -38,
     life: 0.78,
     maxLife: 0.78,
   });
@@ -450,14 +509,18 @@ function syncHud() {
   }
 }
 
+function syncModeUI() {
+  modeToggleBtn.textContent = input.mode === 'A' ? 'モードA' : 'モードB';
+  modeAPanel.classList.toggle('hidden', input.mode !== 'A');
+  modeBPanel.classList.toggle('hidden', input.mode !== 'B');
+}
+
 // ==================== 操作モード切替・景品リセット ====================
 modeToggleBtn.addEventListener('click', () => {
   audio.unlock();
   const nextMode = input.mode === 'A' ? 'B' : 'A';
   input.setMode(nextMode);
-  modeToggleBtn.textContent = nextMode === 'A' ? 'モードA' : 'モードB';
-  modeAPanel.classList.toggle('hidden', nextMode !== 'A');
-  modeBPanel.classList.toggle('hidden', nextMode !== 'B');
+  syncModeUI();
   showStageHint(
     nextMode === 'A'
       ? 'モードA：トラックパッド＋撃つボタン'
@@ -488,7 +551,6 @@ Object.entries(sliders).forEach(([key, cfg]) => {
     const val = Number(cfg.input.value);
     tuning[key] = val;
     cfg.output.textContent = cfg.format(val);
-    // 装填時間を短くしたときにすぐ準備完了になるよう整合
     if (key === 'reloadTime' && state.reloadElapsed >= tuning.reloadTime) {
       state.reloadElapsed = tuning.reloadTime;
       state.reloadReady = true;
@@ -565,9 +627,7 @@ async function copyTextToClipboard(text) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
-    } catch (_) {
-      // iOS Safari などで権限エラー時は下のフォールバックへ
-    }
+    } catch (_) {}
   }
   try {
     const ta = document.createElement('textarea');
@@ -598,6 +658,8 @@ window.addEventListener('orientationchange', () => {
   setTimeout(handleResize, 120);
 });
 
+input.setMode(DEFAULT_CONTROL_MODE);
+syncModeUI();
 syncSlidersFromTuning();
 refreshErrorLogUI();
 syncHud();
@@ -632,12 +694,16 @@ function frame(now) {
     reticleX: state.reticleX,
     reticleY: state.reticleY,
     isHoldingBreath: input.isHoldingBreath,
+    isTargetLocked: state.isTargetLocked,
     isSweetHover: state.isSweetHover,
+    isLowHover: state.isLowHover,
     mode: input.mode,
     isDirectAiming: input.isDirectAiming,
     directFingerStageX: input.directFingerStageX,
     directFingerStageY: input.directFingerStageY,
-    breathZoom: state.breathZoom,
+    cameraZoom: state.cameraZoom,
+    zoomPivotX: state.zoomPivotX,
+    zoomPivotY: state.zoomPivotY,
     shakeX: state.shakeX,
     shakeY: state.shakeY,
     gunRecoil: state.gunRecoil,

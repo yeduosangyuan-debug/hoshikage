@@ -41,7 +41,7 @@
 
       <div class="status-actions">
         <button id="mode-toggle-btn" type="button" class="mini-btn" aria-label="操作モード切替">
-          モードA
+          モードB
         </button>
         <button id="reset-prizes-btn" type="button" class="mini-btn" aria-label="景品リセット">
           リセット
@@ -55,12 +55,12 @@
     <!-- 下部（約34%）：操作エリア -->
     <section id="control-area" class="control-area" aria-label="操作エリア">
       <!-- モードA：トラックパッド照準＋発射ボタン -->
-      <div id="mode-a-panel" class="mode-a-panel">
+      <div id="mode-a-panel" class="mode-a-panel hidden">
         <div id="trackpad" class="trackpad" role="application" aria-label="照準トラックパッド">
           <div class="trackpad-grid"></div>
           <div class="trackpad-guide">
             <span class="guide-main">指でなぞって照準</span>
-            <span class="guide-sub">景品の上端25%が狙い目</span>
+            <span class="guide-sub">上端で後ろ倒れ／下端で前倒れ</span>
           </div>
           <div id="trackpad-touch-indicator" class="touch-indicator hidden"></div>
         </div>
@@ -74,16 +74,15 @@
         </div>
       </div>
 
-      <!-- モードB：オフセット直接照準（片手向け）ガイド -->
-      <div id="mode-b-panel" class="mode-b-panel hidden">
+      <!-- モードB（デフォルト）：オフセット直接照準（片手向け）ガイド -->
+      <div id="mode-b-panel" class="mode-b-panel">
         <div class="mode-b-card">
           <p class="mode-b-title">モードB：オフセット直接照準（片手向け）</p>
           <p class="mode-b-desc">
-            上のステージ画面を直接ドラッグすると、<br>
-            指の <strong>約60px上</strong> に照準が表示されます。<br>
-            狙いを定めて指を離すと発射します。
+            上のステージ画面を直接ドラッグすると、指の <strong>約60px上</strong> に照準が出ます。<br>
+            景品をロックオンするとズームイン！指を離して発射します。
           </p>
-          <p class="mode-b-tip">※ ドラッグ中に指をゆっくり止めると息止めで安定します</p>
+          <p class="mode-b-tip">上端狙いで後ろ倒れ ／ 下端（足元）狙いで前倒れ！</p>
         </div>
       </div>
     </section>
@@ -100,25 +99,25 @@
           <div class="slider-group">
             <div class="slider-row">
               <label for="slider-sensitivity">照準感度</label>
-              <output id="val-sensitivity">1.35</output>
+              <output id="val-sensitivity">0.70</output>
             </div>
-            <input id="slider-sensitivity" type="range" min="0.50" max="3.00" step="0.05" value="1.35">
+            <input id="slider-sensitivity" type="range" min="0.30" max="2.50" step="0.05" value="0.70">
           </div>
 
           <div class="slider-group">
             <div class="slider-row">
               <label for="slider-sway">手ブレの強さ</label>
-              <output id="val-sway">1.00</output>
+              <output id="val-sway">2.50</output>
             </div>
-            <input id="slider-sway" type="range" min="0.00" max="2.50" step="0.05" value="1.00">
+            <input id="slider-sway" type="range" min="0.00" max="3.50" step="0.05" value="2.50">
           </div>
 
           <div class="slider-group">
             <div class="slider-row">
               <label for="slider-power">弾の威力</label>
-              <output id="val-power">1.00</output>
+              <output id="val-power">1.20</output>
             </div>
-            <input id="slider-power" type="range" min="0.50" max="2.50" step="0.05" value="1.00">
+            <input id="slider-power" type="range" min="0.50" max="2.50" step="0.05" value="1.20">
           </div>
 
           <div class="slider-group">

@@ -1,11 +1,11 @@
-import { STAGE_CONFIG } from '../config/prizes.js';
+import { DEFAULT_CONTROL_MODE, STAGE_CONFIG } from '../config/prizes.js';
 
 const MODE_B_OFFSET_CSS_PX = 60; // 仕様：指の約60px上に照準を表示
 
 /**
  * スマホ専用タッチ入力マネージャ
- * - モードA（デフォルト）：トラックパッド相対照準 ＋ 「撃つ」ボタン（長押し息止め→離して発射）
- * - モードB（片手向け）：ステージ上を直接ドラッグ（指の60px上に照準）→離して発射
+ * - モードB（デフォルト・片手向け）：ステージ上を直接ドラッグ（開始位置は指の60px上、ドラッグは感度＋ズーム補正で精密操作）→離して発射
+ * - モードA：トラックパッド相対照準 ＋ 「撃つ」ボタン（長押し息止め→離して発射）
  */
 export class InputController {
   constructor({
@@ -14,6 +14,7 @@ export class InputController {
     touchIndicator,
     fireBtn,
     getTuning,
+    getCameraZoom,
     clientToStage,
     onFirstGesture,
     onFire,
@@ -23,13 +24,14 @@ export class InputController {
     this.touchIndicator = touchIndicator;
     this.fireBtn = fireBtn;
     this.getTuning = getTuning;
+    this.getCameraZoom = getCameraZoom || (() => 1);
     this.clientToStage = clientToStage;
     this.onFirstGesture = onFirstGesture;
     this.onFire = onFire;
 
-    this.mode = 'A'; // 'A' | 'B'
+    this.mode = DEFAULT_CONTROL_MODE; // 'B' | 'A'
     this.aimX = STAGE_CONFIG.width * 0.5;
-    this.aimY = 215;
+    this.aimY = 205;
 
     // 息止め・ドラッグ状態
     this.isHoldingBreath = false;
@@ -44,12 +46,14 @@ export class InputController {
     this.lastPadY = 0;
     this.firePointerId = null;
     this.directPointerId = null;
+    this.lastDirectClientX = 0;
+    this.lastDirectClientY = 0;
 
     this._bindEvents();
   }
 
   setMode(mode) {
-    this.mode = mode === 'B' ? 'B' : 'A';
+    this.mode = mode === 'A' ? 'A' : 'B';
     this.resetTouchStates();
   }
 
@@ -71,7 +75,7 @@ export class InputController {
   update(dt) {
     if (this.mode === 'B' && this.isDirectAiming) {
       this.directStillTime += dt;
-      this.isHoldingBreath = this.directStillTime > 0.28;
+      this.isHoldingBreath = this.directStillTime > 0.24;
     }
   }
 
@@ -84,16 +88,18 @@ export class InputController {
   }
 
   _bindEvents() {
-    // 最初のユーザー操作で必ず AudioContext.resume() を実行
     const unlockHandler = () => {
       this.onFirstGesture();
     };
     document.addEventListener('pointerdown', unlockHandler, { passive: true });
     document.addEventListener('touchstart', unlockHandler, { passive: true });
 
-    // iOS Safari のジェスチャーズーム・コンテキストメニューを抑止
     const preventDefaultTouch = (e) => {
-      if (e.target === this.canvas || this.trackpad.contains(e.target) || this.fireBtn.contains(e.target)) {
+      if (
+        e.target === this.canvas ||
+        this.trackpad.contains(e.target) ||
+        this.fireBtn.contains(e.target)
+      ) {
         e.preventDefault();
       }
     };
@@ -125,9 +131,9 @@ export class InputController {
       this.lastPadY = e.clientY;
 
       const tuning = this.getTuning();
-      // 息止め中は微調整しやすいよう感度をわずかに抑える（0.72倍）
-      const fineFactor = this.isHoldingBreath ? 0.72 : 1.0;
-      const sens = tuning.aimSensitivity * fineFactor;
+      const zoom = Math.max(1, this.getCameraZoom());
+      const fineFactor = this.isHoldingBreath ? 0.78 : 1.0;
+      const sens = (tuning.aimSensitivity * fineFactor) / zoom;
       this._clampAim(this.aimX + dx * sens, this.aimY + dy * sens);
       this._updateIndicator(e.clientX, e.clientY);
     });
@@ -171,7 +177,7 @@ export class InputController {
       this.fireBtn.classList.remove('holding');
     });
 
-    // ===== モードB：ステージ直接オフセット照準（指の約60px上） =====
+    // ===== モードB：ステージ直接オフセット照準（指の約60px上＋感度/ズーム精密追従） =====
     this.canvas.addEventListener('pointerdown', (e) => {
       if (this.mode !== 'B') return;
       if (this.directPointerId !== null) return;
@@ -181,28 +187,52 @@ export class InputController {
       this.isDirectAiming = true;
       this.directStillTime = 0;
       this.isHoldingBreath = false;
+      this.lastDirectClientX = e.clientX;
+      this.lastDirectClientY = e.clientY;
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch (_) {}
-      this._updateDirectAimFromClient(e.clientX, e.clientY);
+
+      // タッチ開始瞬間は必ず指の約60px上に照準を出現させる
+      const fingerStage = this.clientToStage(e.clientX, e.clientY);
+      const aimStage = this.clientToStage(e.clientX, e.clientY - MODE_B_OFFSET_CSS_PX);
+      this.directFingerStageX = fingerStage.x;
+      this.directFingerStageY = fingerStage.y;
+      this._clampAim(aimStage.x, aimStage.y);
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
       if (this.mode !== 'B' || e.pointerId !== this.directPointerId) return;
       e.preventDefault();
+
+      // ステージ論理空間での移動量を算出し、照準感度と現在のズーム倍率で精密スケーリング
+      const prevStage = this.clientToStage(this.lastDirectClientX, this.lastDirectClientY);
+      const currStage = this.clientToStage(e.clientX, e.clientY);
+      this.lastDirectClientX = e.clientX;
+      this.lastDirectClientY = e.clientY;
+
+      this.directFingerStageX = currStage.x;
+      this.directFingerStageY = currStage.y;
+
+      const dStageX = currStage.x - prevStage.x;
+      const dStageY = currStage.y - prevStage.y;
+      const tuning = this.getTuning();
+      const zoom = Math.max(1, this.getCameraZoom());
+      const sens = tuning.aimSensitivity / zoom;
+
       const prevX = this.aimX;
       const prevY = this.aimY;
-      this._updateDirectAimFromClient(e.clientX, e.clientY);
+      this._clampAim(this.aimX + dStageX * sens, this.aimY + dStageY * sens);
+
       const moved = Math.hypot(this.aimX - prevX, this.aimY - prevY);
-      if (moved > 2.2) {
-        this.directStillTime = Math.max(0, this.directStillTime - 0.12);
+      if (moved > 1.8) {
+        this.directStillTime = Math.max(0, this.directStillTime - 0.1);
       }
     });
 
     this.canvas.addEventListener('pointerup', (e) => {
       if (this.mode !== 'B' || e.pointerId !== this.directPointerId) return;
       e.preventDefault();
-      this._updateDirectAimFromClient(e.clientX, e.clientY);
       this.directPointerId = null;
       this.isDirectAiming = false;
       this.isHoldingBreath = false;
@@ -217,14 +247,6 @@ export class InputController {
       this.isHoldingBreath = false;
       this.directStillTime = 0;
     });
-  }
-
-  _updateDirectAimFromClient(clientX, clientY) {
-    const fingerStage = this.clientToStage(clientX, clientY);
-    const aimStage = this.clientToStage(clientX, clientY - MODE_B_OFFSET_CSS_PX);
-    this.directFingerStageX = fingerStage.x;
-    this.directFingerStageY = fingerStage.y;
-    this._clampAim(aimStage.x, aimStage.y);
   }
 
   _updateIndicator(clientX, clientY) {

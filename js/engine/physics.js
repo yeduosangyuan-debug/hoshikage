@@ -1,8 +1,8 @@
 import { INITIAL_SHELF_LAYOUT, PRIZE_CATALOG, STAGE_CONFIG } from '../config/prizes.js';
 
-const SLIDE_GRAVITY = 5.5;
-const BASE_ANGULAR_IMPULSE = 1.26;
-const BASE_SLIDE_IMPULSE = 1.72;
+const SLIDE_GRAVITY = 7.4;
+const BASE_ANGULAR_IMPULSE = 1.18;
+const BASE_SLIDE_IMPULSE = 0.44; // 滑り具合を抑え、「倒して落とす」挙動を基本にする
 const SIDE_TIP_DROP_ANGLE = Math.PI * 0.45; // 横倒れで隣に当たったあとに落下移行する角度
 
 let nextPrizeUid = 1;
@@ -26,14 +26,15 @@ export function createShelfPrizes(animateSpawn = false) {
       z: slot.z, // 0.0 = 棚手前 〜 1.0 = 落下ライン
       vx: 0,
       vz: 0,
-      thetaZ: 0, // 奥への傾き角（正＝奥へ傾く）
+      thetaZ: 0, // 奥への傾き角（正＝後ろ倒れ、負＝手前倒れ）
       omegaZ: 0,
-      thetaX: 0, // 横への傾き角（正＝右へ傾く、負＝左へ傾く）
+      thetaX: 0, // 横への傾き角（正＝右傾き、負＝左傾き）
       omegaX: 0,
       wobbleEnergy: 0,     // 0..1 グラグラ演出強度
       wobblePhase: 0,
       hitFlash: 0,         // 0..1 命中フラッシュ
       state: 'standing',   // 'standing' | 'toppling_side' | 'falling' | 'fallen'
+      fallDir: 'back',     // 'back' | 'front' | 'side'
       fallTime: 0,
       fallX: slot.x,
       fallY: 0,
@@ -58,7 +59,7 @@ export function createShelfPrizes(animateSpawn = false) {
  */
 export function getPrizeMetrics(prize) {
   const shelf = STAGE_CONFIG.shelves[prize.shelfIndex];
-  const zClamped = Math.max(-0.08, Math.min(1.15, prize.z));
+  const zClamped = Math.max(-0.1, Math.min(1.15, prize.z));
   // 奥へ行くほど少し上へ・少し小さく見える2.5Dパース
   const depthPerspective = 1 - zClamped * 0.11;
   const scale = shelf.depthScale * depthPerspective;
@@ -66,7 +67,7 @@ export function getPrizeMetrics(prize) {
   const width = prize.spec.width * scale;
   const height = prize.spec.height * scale;
 
-  // 奥傾きによる見た目の高さ短縮
+  // 前後傾きによる見た目の高さ短縮
   const visualHeight = height * Math.max(0.32, Math.cos(Math.min(1.25, Math.abs(prize.thetaZ))));
   const topOffsetX = Math.sin(prize.thetaX) * visualHeight * 0.85;
   const topX = prize.x + topOffsetX;
@@ -82,7 +83,6 @@ export function getPrizeMetrics(prize) {
     visualHeight,
     topX,
     topY,
-    // 軸平行バウンディングボックス（横傾き分も反映）
     left: Math.min(prize.x, topX) - width * 0.5,
     right: Math.max(prize.x, topX) + width * 0.5,
     top: topY,
@@ -91,35 +91,55 @@ export function getPrizeMetrics(prize) {
 }
 
 /**
- * 照準座標が現在どの景品のスイートスポット（上部25%）に乗っているか判定する
+ * 照準座標が現在どの景品をロックオンしているか（上端／下端スイートスポット含む）判定する
  */
 export function inspectAimTarget(prizes, aimX, aimY) {
   // 手前の下段（shelfIndex=1）を優先して判定
   const sorted = [...prizes].sort((a, b) => b.shelfIndex - a.shelfIndex);
+
+  // まずは厳密な重なりを確認
   for (const prize of sorted) {
     if (prize.state !== 'standing') continue;
-    const hit = hitTestPrizePoint(prize, aimX, aimY, 2);
+    const hit = hitTestPrizePoint(prize, aimX, aimY, 1.5);
     if (hit) {
       return {
         prize,
         relX: hit.relX,
         relY: hit.relY,
-        isSweetSpot: hit.relY <= 0.25,
+        isExact: true,
+        isSweetSpot: hit.relY <= 0.28,
+        isLowShot: hit.relY >= 0.74,
       };
     }
   }
+
+  // 遠距離で手ブレしている間もロックオンズームが途切れにくいよう、ごく狭い近傍（6px）でもロックオン扱い
+  for (const prize of sorted) {
+    if (prize.state !== 'standing') continue;
+    const near = hitTestPrizePoint(prize, aimX, aimY, 6.5);
+    if (near) {
+      return {
+        prize,
+        relX: near.relX,
+        relY: near.relY,
+        isExact: false,
+        isSweetSpot: false,
+        isLowShot: false,
+      };
+    }
+  }
+
   return null;
 }
 
 /**
  * 単一景品に対する点当たり判定（横傾き回転を考慮したローカル座標へ逆変換）
  */
-export function hitTestPrizePoint(prize, px, py, padding = 3) {
+export function hitTestPrizePoint(prize, px, py, padding = 2) {
   if (prize.state !== 'standing' && prize.state !== 'toppling_side') {
     return null;
   }
   const m = getPrizeMetrics(prize);
-  // 底面支点 (baseX, baseY) からの相対ベクトルを -thetaX 回転してローカル判定
   const dx = px - m.baseX;
   const dy = py - m.baseY;
   const cos = Math.cos(-prize.thetaX);
@@ -148,11 +168,10 @@ export function hitTestPrizePoint(prize, px, py, padding = 3) {
  * コルク弾1発を生成する（ゲームの絶対ルール：常に1発のみ）
  */
 export function createBullet(aimX, aimY, muzzleX, muzzleY, tuning) {
-  // 狙っている高さから対象段の飛行時間（0.12〜0.18秒）を滑らかに補間
-  const upperY = STAGE_CONFIG.shelves[0].frontY - 24;
-  const lowerY = STAGE_CONFIG.shelves[1].frontY - 24;
+  const upperY = STAGE_CONFIG.shelves[0].frontY - 22;
+  const lowerY = STAGE_CONFIG.shelves[1].frontY - 22;
   const tShelf = Math.max(0, Math.min(1, (aimY - upperY) / Math.max(1, lowerY - upperY)));
-  const flightTime = 0.168 - tShelf * 0.036; // 上段側 0.168s 〜 下段側 0.132s
+  const flightTime = 0.176 - tShelf * 0.032; // 上段側 0.176s 〜 下段側 0.144s
 
   return {
     startX: muzzleX,
@@ -172,72 +191,92 @@ export function createBullet(aimX, aimY, muzzleX, muzzleY, tuning) {
 }
 
 /**
- * 景品へのコルク弾命中処理（上端当て・グラグラ追撃・横傾きドミノ誘発）
+ * 景品へのコルク弾命中処理
+ * - 上端狙い（relY <= 0.28）：後ろ側へ強く倒れる（SWEET!）
+ * - 中央（重心付近）：回転モーメントが小さく、わずかに揺れるだけ
+ * - 下端狙い（relY >= 0.74）：足払いで手前側へ強く倒れる（LOW SHOT!）
+ * - 滑り（vz）は控えめに抑え、倒して落とすプレイ感を軸にする
  */
 export function applyBulletImpact(prize, hitInfo, bulletPower, events) {
   const { relX, relY, worldX, worldY } = hitInfo;
   const spec = prize.spec;
   const massEff = Math.pow(spec.mass, 0.82);
 
-  const isSweetSpot = relY <= 0.25;
-  const isLowerHalf = relY > 0.5;
+  // 重心の位置（上端=0, 下端=1 の比率）
+  const comRelY = 1 - spec.comHeight; // 例：caramel=0.48, ramune=0.38, woodbox=0.54
+  const isSweetSpot = relY <= 0.28;
+  const isLowShot = relY >= 0.74;
   const isWobbling =
     prize.wobbleEnergy > 0.16 ||
     Math.abs(prize.thetaZ) > 0.06 ||
     Math.abs(prize.omegaZ) > 0.35;
 
-  // レバーアーム倍率：上端25%で最大、下半分は極小（後ろへズレるだけ）
-  let leverFactor;
+  // 回転レバー係数（正＝後ろ倒れ、負＝前倒れ）
+  let leverFactor = 0;
+  let hitZone = 'mid';
+
   if (isSweetSpot) {
-    // 0.0(最上端)〜0.25 で 1.42〜1.28
-    leverFactor = 1.42 - (relY / 0.25) * 0.14;
-  } else if (!isLowerHalf) {
-    // 0.25〜0.50 で 1.06〜0.78
-    const t = (relY - 0.25) / 0.25;
-    leverFactor = 1.06 - t * 0.28;
+    // 上部28%：上を狙うと気持ちよく後ろへ倒れやすい
+    const t = relY / 0.28; // 0(最上端)〜1
+    leverFactor = 1.66 - t * 0.22; // +1.66 〜 +1.44
+    hitZone = 'top';
+  } else if (relY < comRelY - 0.06) {
+    // 上中段：後ろへ傾く（倒れ切らなければグラグラ→追撃で落ちる）
+    const span = Math.max(0.08, comRelY - 0.06 - 0.28);
+    const t = (relY - 0.28) / span;
+    leverFactor = 1.12 - t * 0.62; // +1.12 〜 +0.50
+    hitZone = 'upper_mid';
+  } else if (isLowShot) {
+    // 下部26%：足元を後ろへ払われ、上体が手前（前側）へ倒れて落ちる！
+    const t = (relY - 0.74) / 0.26; // 0〜1(最下端)
+    leverFactor = -(1.38 + t * 0.24); // -1.38 〜 -1.62
+    hitZone = 'bottom';
+  } else if (relY > comRelY + 0.08) {
+    // 下中段：やや手前側へ傾く（グラグラ→追撃で前倒れ）
+    const span = Math.max(0.08, 0.74 - (comRelY + 0.08));
+    const t = (relY - (comRelY + 0.08)) / span;
+    leverFactor = -(0.46 + t * 0.62); // -0.46 〜 -1.08
+    hitZone = 'lower_mid';
   } else {
-    // 0.50〜1.00 で 0.44〜0.18
-    const t = (relY - 0.5) / 0.5;
-    leverFactor = 0.44 - t * 0.26;
+    // 重心ど真ん中付近：前後どちらにも倒れにくい（少しだけ揺れる）
+    leverFactor = (comRelY - relY) * 2.2;
+    hitZone = 'mid';
   }
 
-  // 重心が高い景品ほど上端の回転が効きやすい
-  const comBonus = 0.86 + spec.comHeight * 0.28;
+  const comBonus = 0.88 + spec.comHeight * 0.26;
   const wobbleFollowUpBonus = isWobbling ? 1.38 : 1.0;
 
-  // 奥への回転角速度を加算
   const dOmegaZ =
     ((BASE_ANGULAR_IMPULSE * bulletPower * leverFactor * comBonus * wobbleFollowUpBonus) /
       massEff);
 
-  // もし揺り戻し（手前方向への負の角速度）の最中でも、押し返して奥へ倒れるようにする
-  if (prize.omegaZ < 0) {
-    prize.omegaZ = prize.omegaZ * 0.25 + dOmegaZ;
+  // すでに逆方向へ動いている最中でも、狙った方向へしっかり押し返せるように減衰加算
+  if (Math.sign(prize.omegaZ) !== 0 && Math.sign(prize.omegaZ) !== Math.sign(dOmegaZ)) {
+    prize.omegaZ = prize.omegaZ * 0.22 + dOmegaZ;
   } else {
     prize.omegaZ += dOmegaZ;
   }
 
-  // スライド速度：下半分ほど奥へ押し出されやすい
-  const slideRatio = isLowerHalf ? 1.05 : isSweetSpot ? 0.42 : 0.72;
+  // スライドは大幅に抑制（下当ての足払いでも奥へ少しズッと引く程度にとどめる）
+  const slideRatio = isLowShot ? 0.85 : isSweetSpot ? 0.22 : 0.45;
   const dVz = ((BASE_SLIDE_IMPULSE * bulletPower * slideRatio * spec.slideScale) / massEff);
   prize.vz += dVz;
 
   // 左右の端当てによる横傾き（ドミノ連鎖の起点）
-  // 左端（relX < 0）に当てると右へ（正）、右端（relX > 0）に当てると左へ（負）傾く
   const absRelX = Math.abs(relX);
   let inducedSideTip = false;
-  if (absRelX > 0.24) {
-    const edgeStrength = (absRelX - 0.24) / 0.76; // 0..1
+  if (absRelX > 0.26) {
+    const edgeStrength = (absRelX - 0.26) / 0.74;
     const sideDir = relX < 0 ? 1 : -1;
-    // 細長い瓶や上半分への端当てほど横に強く傾く
-    const heightLeverage = 1.25 - relY * 0.65;
-    const slenderFactor = spec.height / Math.max(20, spec.width) * 0.52;
+    // 上端や下端に近い端当てほど横にも倒れやすい
+    const edgeVertLeverage = 0.75 + Math.abs(relY - comRelY) * 1.1;
+    const slenderFactor = (spec.height / Math.max(20, spec.width)) * 0.52;
     const dOmegaX =
       sideDir *
-      ((0.88 * bulletPower * edgeStrength * heightLeverage * slenderFactor * wobbleFollowUpBonus) /
+      ((0.86 * bulletPower * edgeStrength * edgeVertLeverage * slenderFactor * wobbleFollowUpBonus) /
         massEff);
     prize.omegaX += dOmegaX;
-    prize.vx += sideDir * 24 * edgeStrength * bulletPower / massEff;
+    prize.vx += (sideDir * 12 * edgeStrength * bulletPower) / massEff;
     inducedSideTip = edgeStrength > 0.3;
   }
 
@@ -247,7 +286,7 @@ export function applyBulletImpact(prize, hitInfo, bulletPower, events) {
   prize.chainDepth = 1;
   prize.hitCount += 1;
   prize.hitFlash = 1.0;
-  prize.wobbleEnergy = Math.min(1, prize.wobbleEnergy + (isLowerHalf ? 0.25 : 0.72));
+  prize.wobbleEnergy = Math.min(1, prize.wobbleEnergy + (hitZone === 'mid' ? 0.3 : 0.76));
 
   events.push({
     type: 'hit',
@@ -256,7 +295,8 @@ export function applyBulletImpact(prize, hitInfo, bulletPower, events) {
     y: worldY,
     material: prize.material,
     isSweetSpot,
-    isLowerHalf,
+    isLowShot,
+    isLowerHalf: hitZone === 'bottom' || hitZone === 'lower_mid',
     isFollowUp: isWobbling,
     inducedSideTip,
   });
@@ -283,7 +323,6 @@ export function stepPhysics(world, dt, tuning) {
       prize.dominoCooldown = Math.max(0, prize.dominoCooldown - dt);
     }
 
-    // 補充アニメーション
     if (prize.spawnProgress < 1) {
       if (prize.spawnDelay > 0) {
         prize.spawnDelay = Math.max(0, prize.spawnDelay - dt);
@@ -305,10 +344,12 @@ export function stepPhysics(world, dt, tuning) {
   resolveDominoCollisions(prizes, world, events);
 
   // 4. 棚が空になったかチェックし、1秒後に自動補充
-  const remaining = prizes.filter((p) => p.state === 'standing' || p.state === 'toppling_side').length;
+  const remaining = prizes.filter(
+    (p) => p.state === 'standing' || p.state === 'toppling_side'
+  ).length;
   if (remaining === 0 && prizes.length > 0) {
     if (world.restockTimer <= 0) {
-      world.restockTimer = 1.0; // 仕様：すべて落ちたら1秒後に並び直し
+      world.restockTimer = 1.0;
     } else {
       world.restockTimer -= dt;
       if (world.restockTimer <= 0) {
@@ -332,7 +373,6 @@ function stepBullet(world, dt, events) {
   b.elapsed += dt;
   const t = Math.min(1, b.elapsed / b.flightTime);
 
-  // 銃口→照準へ線形補間しつつ重力で下へ放物線ドロップ（t^2）
   b.x = b.startX + (b.targetX - b.startX) * t;
   b.y = b.startY + (b.targetY - b.startY) * t + b.drop * t * t;
 
@@ -341,7 +381,6 @@ function stepBullet(world, dt, events) {
     b.trail.shift();
   }
 
-  // 手前の下段（t >= 0.80）でまず下段景品をチェック、その後到達時（t >= 1.0）に上段をチェック
   const lowerCheckT = 0.82;
   if (!b.checkedShelves[1] && t >= lowerCheckT) {
     b.checkedShelves[1] = true;
@@ -355,7 +394,6 @@ function stepBullet(world, dt, events) {
 
   if (t >= 1) {
     b.resolved = true;
-    // 上段優先チェック（もし下段をすり抜けて下段景品の奥にあった場合も念のため確認）
     const hitUpper = findHitOnShelf(world.prizes, 0, b.x, b.y);
     if (hitUpper) {
       applyBulletImpact(hitUpper.prize, hitUpper.hit, b.power, events);
@@ -367,7 +405,6 @@ function stepBullet(world, dt, events) {
       return;
     }
 
-    // どの景品にも当たらず背板へヒット
     events.push({
       type: 'miss',
       x: b.x,
@@ -380,7 +417,8 @@ function findHitOnShelf(prizes, shelfIndex, x, y) {
   for (const prize of prizes) {
     if (prize.shelfIndex !== shelfIndex) continue;
     if (prize.state !== 'standing') continue;
-    const hit = hitTestPrizePoint(prize, x, y, 3.5);
+    // 遠距離の狙いづらさを活かすため当たり判定パディングはタイトに（2.0px）
+    const hit = hitTestPrizePoint(prize, x, y, 2.0);
     if (hit) {
       return { prize, hit };
     }
@@ -389,13 +427,14 @@ function findHitOnShelf(prizes, shelfIndex, x, y) {
 }
 
 /**
- * 立っている景品の2.5D傾き・復元・グラグラ振動・スライド物理
+ * 立っている景品の2.5D前後傾き・復元・グラグラ振動・低スライド物理
  */
 function stepStandingPrize(prize, dt, events) {
   const spec = prize.spec;
   const shelf = STAGE_CONFIG.shelves[prize.shelfIndex];
+  const tipFrontZ = spec.tipAngleFrontZ || spec.tipAngleZ * 1.04;
 
-  // --- 1) 奥方向スライド（z）と底面摩擦 ---
+  // --- 1) 奥方向スライド（z）と強めの底面摩擦 ---
   if (Math.abs(prize.vz) > 0.0001) {
     prize.z += prize.vz * dt;
     const decel = spec.friction * SLIDE_GRAVITY * dt;
@@ -409,38 +448,32 @@ function stepStandingPrize(prize, dt, events) {
   // 横方向スライド（x）と摩擦
   if (Math.abs(prize.vx) > 0.01) {
     prize.x += prize.vx * dt;
-    const decelX = spec.friction * 240 * dt;
+    const decelX = spec.friction * 300 * dt;
     if (Math.abs(prize.vx) <= decelX) {
       prize.vx = 0;
     } else {
       prize.vx -= Math.sign(prize.vx) * decelX;
     }
-    // 棚の両端クランプ
-    const minX = shelf.leftX + spec.width * 0.45;
-    const maxX = shelf.rightX - spec.width * 0.45;
+    const minX = shelf.leftX + spec.width * shelf.depthScale * 0.45;
+    const maxX = shelf.rightX - spec.width * shelf.depthScale * 0.45;
     if (prize.x < minX) {
       prize.x = minX;
-      prize.vx *= -0.3;
+      prize.vx *= -0.25;
     } else if (prize.x > maxX) {
       prize.x = maxX;
-      prize.vx *= -0.3;
+      prize.vx *= -0.25;
     }
   }
 
-  // --- 2) 奥傾き（thetaZ）の非線形ポテンシャル物理 ---
-  // しきい角 tipAngleZ に近づくほど復元トルクが0に近づき、超えると転倒トルクへ反転する
-  const ratioZ = prize.thetaZ / spec.tipAngleZ;
+  // --- 2) 前後傾き（thetaZ）の非線形ポテンシャル物理（後ろ倒れ・前倒れ両対応） ---
   if (prize.thetaZ >= 0) {
+    const ratioZ = prize.thetaZ / spec.tipAngleZ;
     const torqueZ = -spec.restoringK * prize.thetaZ * (1 - ratioZ * ratioZ);
     prize.omegaZ += torqueZ * dt;
   } else {
-    // 手前側への揺り戻し：底面の前角で軽く跳ね返り、2〜3秒間グラグラ減衰振動する
-    const frontTorque = -spec.restoringK * 1.45 * prize.thetaZ;
-    prize.omegaZ += frontTorque * dt;
-    if (prize.thetaZ < -0.15 && prize.omegaZ < 0) {
-      prize.thetaZ = -0.15;
-      prize.omegaZ = -prize.omegaZ * 0.62;
-    }
+    const ratioFront = Math.abs(prize.thetaZ) / tipFrontZ;
+    const torqueFront = -spec.restoringK * prize.thetaZ * (1 - ratioFront * ratioFront);
+    prize.omegaZ += torqueFront * dt;
   }
   prize.omegaZ *= Math.exp(-spec.angularDamping * dt);
   prize.thetaZ += prize.omegaZ * dt;
@@ -454,8 +487,9 @@ function stepStandingPrize(prize, dt, events) {
   prize.thetaX += prize.omegaX * dt;
 
   // 静止スナップ（微小振動の収束）
+  const activeTipZ = prize.thetaZ >= 0 ? spec.tipAngleZ : tipFrontZ;
   const motionMag =
-    Math.abs(prize.thetaZ) / spec.tipAngleZ +
+    Math.abs(prize.thetaZ) / activeTipZ +
     Math.abs(prize.thetaX) / spec.tipAngleX +
     Math.abs(prize.omegaZ) * 0.25 +
     Math.abs(prize.omegaX) * 0.25;
@@ -473,32 +507,37 @@ function stepStandingPrize(prize, dt, events) {
   }
 
   // --- 4) 転倒・落下判定 ---
-  // 奥へ押し出し（z >= 1.0）または奥傾きがしきい角を超過
-  if (prize.z >= 1.0 || prize.thetaZ >= spec.tipAngleZ * 1.05) {
+  // 後ろ倒れ（上当てで後ろに転倒、または奥端到達）
+  if (prize.z >= 1.0 || prize.thetaZ >= spec.tipAngleZ * 1.04) {
     startFalling(prize, 'back', events);
     return;
   }
 
-  // 横傾きがしきい角を超過 → まず「横倒れ込み状態」へ移行（隣へドミノ衝突させる）
+  // 前倒れ（下当て足払いで手前に転倒）
+  if (prize.thetaZ <= -tipFrontZ * 1.04) {
+    startFalling(prize, 'front', events);
+    return;
+  }
+
+  // 横倒れ（ドミノ連鎖）
   if (Math.abs(prize.thetaX) >= spec.tipAngleX * 1.05) {
     prize.state = 'toppling_side';
     const dir = Math.sign(prize.thetaX) || 1;
     prize.omegaX = dir * Math.max(Math.abs(prize.omegaX), 2.4);
-    prize.z = Math.min(0.95, prize.z + 0.08);
+    prize.z = Math.min(0.95, prize.z + 0.06);
   }
 }
 
 /**
- * 横倒れ込み中（ドミノで隣に当たりつつ、倒れ切ったら棚奥へ落下する）
+ * 横倒れ込み中（ドミノで隣に当たりつつ、倒れ切ったら落下へ）
  */
 function stepSideTopplingPrize(prize, dt, events) {
   const dir = Math.sign(prize.thetaX) || 1;
-  // 重力で横へ加速しながら倒れる
   prize.omegaX += dir * 9.5 * dt;
   prize.thetaX += prize.omegaX * dt;
-  prize.thetaZ += 1.4 * dt;
-  prize.z += 0.35 * dt;
-  prize.x += dir * 18 * dt;
+  prize.thetaZ += 1.2 * dt;
+  prize.z += 0.28 * dt;
+  prize.x += dir * 16 * dt;
 
   if (Math.abs(prize.thetaX) >= SIDE_TIP_DROP_ANGLE || prize.z >= 1.0) {
     startFalling(prize, 'side', events);
@@ -506,27 +545,37 @@ function stepSideTopplingPrize(prize, dt, events) {
 }
 
 /**
- * 落下開始処理
+ * 落下開始処理（back＝奥へ縮小落下、front＝手前へ拡大しながら飛び出し落下）
  */
 function startFalling(prize, reason, events) {
   const m = getPrizeMetrics(prize);
   prize.state = 'falling';
+  prize.fallDir = reason;
   prize.fallTime = 0;
   prize.fallX = prize.x;
   prize.fallY = m.baseY;
   prize.fallScale = m.scale;
   prize.fallRot = prize.thetaX;
-  prize.fallRotSpeed =
-    reason === 'side'
-      ? (Math.sign(prize.thetaX) || 1) * (3.6 + Math.abs(prize.omegaX) * 0.4)
-      : (prize.thetaX >= 0 ? 1 : -1) * (1.5 + Math.abs(prize.omegaZ) * 0.35);
-  prize.fallVx = reason === 'side' ? (Math.sign(prize.thetaX) || 1) * 34 : prize.vx * 0.5;
-  prize.fallVy = -26; // 奥の縁を少し越えてから下へ落ちる放物線
+
+  if (reason === 'front') {
+    // 手前へパタンと倒れて落ちていく
+    prize.fallRotSpeed = (prize.thetaX >= 0 ? 1 : -1) * (2.6 + Math.abs(prize.omegaZ) * 0.4);
+    prize.fallVx = prize.vx * 0.4 + (prize.thetaX >= 0 ? 14 : -14);
+    prize.fallVy = 28; // 手前の縁からすぐ下へ落ち始める
+  } else {
+    prize.fallRotSpeed =
+      reason === 'side'
+        ? (Math.sign(prize.thetaX) || 1) * (3.6 + Math.abs(prize.omegaX) * 0.4)
+        : (prize.thetaX >= 0 ? 1 : -1) * (1.5 + Math.abs(prize.omegaZ) * 0.35);
+    prize.fallVx = reason === 'side' ? (Math.sign(prize.thetaX) || 1) * 30 : prize.vx * 0.4;
+    prize.fallVy = -24; // 奥の縁を少し越えてから下へ
+  }
   prize.landed = false;
 
   events.push({
     type: 'fall_start',
     prize,
+    fallDir: reason,
     x: m.baseX,
     y: m.baseY - m.visualHeight * 0.5,
     chainId: prize.chainId,
@@ -535,17 +584,23 @@ function startFalling(prize, reason, events) {
 }
 
 /**
- * 棚の奥へ回転しながら縮小落下するアニメーション更新
+ * 落下アニメーション更新
  */
 function stepFallingPrize(prize, dt, events) {
   prize.fallTime += dt;
-  prize.fallVy += 460 * dt;
+  prize.fallVy += 470 * dt;
   prize.fallX += prize.fallVx * dt;
   prize.fallY += prize.fallVy * dt;
   prize.fallRot += prize.fallRotSpeed * dt;
-  prize.fallScale = Math.max(0.32, prize.fallScale - dt * 0.92);
 
-  // 棚裏への着地タイミング
+  if (prize.fallDir === 'front') {
+    // 手前に落ちるときは少し大きくなりながら落下
+    prize.fallScale = Math.min(1.22, prize.fallScale + dt * 0.42);
+  } else {
+    // 奥へ落ちるときは小さくなりながら落下
+    prize.fallScale = Math.max(0.26, prize.fallScale - dt * 0.85);
+  }
+
   if (!prize.landed && prize.fallTime >= 0.42) {
     prize.landed = true;
     events.push({
@@ -569,15 +624,13 @@ function resolveDominoCollisions(prizes, world, events) {
   for (let i = 0; i < prizes.length; i++) {
     const a = prizes[i];
     if (a.state !== 'standing' && a.state !== 'toppling_side') continue;
-    if (Math.abs(a.thetaX) < 0.14 && Math.abs(a.vx) < 12) continue;
+    if (Math.abs(a.thetaX) < 0.14 && Math.abs(a.vx) < 10) continue;
 
     const mA = getPrizeMetrics(a);
-    // 傾いている方向にある景品に対して接触判定
     const tipDir = Math.sign(a.thetaX) || Math.sign(a.vx);
     if (tipDir === 0) continue;
 
-    // 景品Aの上部（重心より少し上）の先端X座標
-    const reachX = a.x + Math.sin(a.thetaX) * mA.height * 0.78 + tipDir * (mA.width * 0.48);
+    const reachX = a.x + Math.sin(a.thetaX) * mA.height * 0.8 + tipDir * (mA.width * 0.48);
 
     for (let j = 0; j < prizes.length; j++) {
       if (i === j) continue;
@@ -586,37 +639,32 @@ function resolveDominoCollisions(prizes, world, events) {
       if (b.state !== 'standing') continue;
       if (b.dominoCooldown > 0) continue;
 
-      // 傾いている側にいるか確認
       const dx = b.x - a.x;
       if (Math.sign(dx) !== tipDir) continue;
-      if (Math.abs(dx) > 105) continue;
+      if (Math.abs(dx) > 84) continue;
 
       const mB = getPrizeMetrics(b);
       const bNearEdge = b.x - tipDir * (mB.width * 0.5);
       const overlap = tipDir > 0 ? reachX - bNearEdge : bNearEdge - reachX;
 
       if (overlap > -2) {
-        // 運動量を隣へ伝達！
         const speedA = Math.abs(a.omegaX) + Math.abs(a.thetaX) * 2.2;
         const massRatio = a.spec.mass / Math.max(0.5, b.spec.mass);
-        const transferX = Math.max(1.15, speedA * 0.88) * Math.min(1.5, 0.72 + massRatio * 0.55);
+        const transferX = Math.max(1.18, speedA * 0.9) * Math.min(1.5, 0.74 + massRatio * 0.55);
 
         b.omegaX += tipDir * transferX;
-        // 隣にぶつかった衝撃で奥方向にも少し押し出す
-        b.omegaZ += 0.55 * Math.min(1.4, massRatio);
-        b.vz += 0.32 * Math.min(1.4, massRatio);
-        b.vx += tipDir * 22 * Math.min(1.3, massRatio);
+        b.omegaZ += 0.52 * Math.min(1.4, massRatio);
+        b.vz += 0.14 * Math.min(1.4, massRatio);
+        b.vx += tipDir * 14 * Math.min(1.3, massRatio);
         b.wobbleEnergy = Math.min(1, b.wobbleEnergy + 0.85);
         b.hitFlash = 0.75;
         b.dominoCooldown = 0.24;
 
-        // 連鎖情報を伝播
         const activeChainId = a.chainId || nextChainUid++;
         a.chainId = activeChainId;
         b.chainId = activeChainId;
         b.chainDepth = Math.max(b.chainDepth, (a.chainDepth || 1) + 1);
 
-        // ぶつけた側もわずかに反発・減速
         a.omegaX *= 0.65;
         a.dominoCooldown = 0.16;
 
