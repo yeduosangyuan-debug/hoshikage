@@ -1,5 +1,5 @@
-import { DEFAULT_CONTROL_MODE } from '../config/prizes.js';
-import { createInitialUpgradeLevels, UPGRADE_DEFS } from '../config/upgrades.js';
+import { DEFAULT_CONTROL_MODE } from '../config/prizes.js?v=2.2';
+import { createInitialUpgradeLevels, UPGRADE_DEFS } from '../config/upgrades.js?v=2.2';
 
 export const SAVE_STORAGE_KEY = 'ennichi_shateki_save_v2';
 

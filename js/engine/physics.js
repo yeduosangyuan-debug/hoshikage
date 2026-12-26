@@ -3,7 +3,7 @@ import {
   INITIAL_SHELF_LAYOUT,
   PRIZE_CATALOG,
   STAGE_CONFIG,
-} from '../config/prizes.js';
+} from '../config/prizes.js?v=2.2';
 
 const SLIDE_GRAVITY = 6.6;
 const BASE_ANGULAR_IMPULSE = 1.18;

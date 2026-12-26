@@ -1,5 +1,5 @@
-import { STAGE_CONFIG } from '../config/prizes.js';
-import { getPrizeMetrics } from './physics.js';
+import { STAGE_CONFIG } from '../config/prizes.js?v=2.2';
+import { getPrizeMetrics } from './physics.js?v=2.2';
 
 /**
  * HTML5 Canvas 2D レンダラー（devicePixelRatio 完全対応）
@@ -56,6 +56,18 @@ export class StageRenderer {
    * 1フレームの描画
    */
   render(state) {
+    // iOS Safari 等で初回レイアウトやアドレスバー伸縮が遅れても確実に描画サイズを追従させる
+    const rect = this.canvas.getBoundingClientRect();
+    if (
+      rect.width > 0 &&
+      rect.height > 0 &&
+      (Math.abs(rect.width - this.cssWidth) > 0.5 ||
+        Math.abs(rect.height - this.cssHeight) > 0.5 ||
+        this.canvas.width === 0)
+    ) {
+      this.resize();
+    }
+
     const ctx = this.ctx;
     const { width: W, height: H } = STAGE_CONFIG;
 

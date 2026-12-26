@@ -6,7 +6,7 @@
  * - 圧縮弾を撃ち切った後は自動で無料の標準コルク弾へ戻る（詰み防止）
  */
 
-import { PRIZE_CATALOG } from '../config/prizes.js';
+import { PRIZE_CATALOG } from '../config/prizes.js?v=2.2';
 
 let nextPitItemUid = 1;
 

@@ -1,23 +1,23 @@
-import { DEFAULT_TUNING, STAGE_CONFIG } from './config/prizes.js';
+import { DEFAULT_TUNING, STAGE_CONFIG } from './config/prizes.js?v=2.2';
 import {
   computeEffectiveStats,
   getUpgradeCost,
   getUpgradeDef,
-} from './config/upgrades.js';
+} from './config/upgrades.js?v=2.2';
 import {
   calcShelfTotalBasePoints,
   createBullet,
   createShelfPrizes,
   inspectAimTarget,
   stepPhysics,
-} from './engine/physics.js';
-import { evaluateAmmoBallistics, PitManager } from './engine/pit.js';
-import { AudioEngine } from './engine/audio.js';
-import { InputController } from './engine/input.js';
-import { StageRenderer } from './engine/renderer.js';
-import { formatDuration, formatPoints, HudController } from './ui/hud.js';
-import { SaveManager } from './ui/save.js';
-import { countAffordableUpgrades, ShopController } from './ui/shop.js';
+} from './engine/physics.js?v=2.2';
+import { evaluateAmmoBallistics, PitManager } from './engine/pit.js?v=2.2';
+import { AudioEngine } from './engine/audio.js?v=2.2';
+import { InputController } from './engine/input.js?v=2.2';
+import { StageRenderer } from './engine/renderer.js?v=2.2';
+import { formatDuration, formatPoints, HudController } from './ui/hud.js?v=2.2';
+import { SaveManager } from './ui/save.js?v=2.2';
+import { countAffordableUpgrades, ShopController } from './ui/shop.js?v=2.2';
 
 const FIXED_DT = 1 / 60;
 const BASE_SWAY_X = 15.5;

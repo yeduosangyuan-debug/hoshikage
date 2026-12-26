@@ -2,8 +2,8 @@ import {
   getUpgradeCost,
   UPGRADE_CATEGORIES,
   UPGRADE_DEFS,
-} from '../config/upgrades.js';
-import { formatPoints } from './hud.js';
+} from '../config/upgrades.js?v=2.2';
+import { formatPoints } from './hud.js?v=2.2';
 
 /**
  * 購入可能な強化項目数をカウントする（通知バッジ用）
