@@ -1,0 +1,19 @@
+{
+  "name": "縁日射的プロトタイプ",
+  "short_name": "縁日射的",
+  "description": "スマホ縦画面で遊ぶ、縁日の2.5D物理演算射的ゲーム",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1a101d",
+  "theme_color": "#261426",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
