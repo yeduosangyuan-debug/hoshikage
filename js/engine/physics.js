@@ -3,7 +3,7 @@ import {
   INITIAL_SHELF_LAYOUT,
   PRIZE_CATALOG,
   STAGE_CONFIG,
-} from '../config/prizes.js?v=4.0';
+} from '../config/prizes.js?v=4.1';
 
 const SLIDE_GRAVITY = 6.6;
 const BASE_ANGULAR_IMPULSE = 1.18;
@@ -42,6 +42,7 @@ export function createShelfPrizes(animateSpawn = false, options = {}) {
       shelfIndex: slot.shelfIndex,
       x: slot.x,
       z: slot.z, // 0.0 = 棚手前 〜 1.0 = 落下ライン
+      sizeScale: slot.sizeScale || 1.0,
       vx: 0,
       vz: 0,
       thetaZ: 0, // 正＝後ろ倒れ、負＝手前倒れ
@@ -67,7 +68,7 @@ export function createShelfPrizes(animateSpawn = false, options = {}) {
       hitCount: 0,
       wasWobblingAtLastHit: false,
       spawnProgress: animateSpawn ? 0 : 1,
-      spawnDelay: animateSpawn ? index * 0.05 : 0,
+      spawnDelay: animateSpawn ? Math.min(0.45, index * 0.035) : 0,
       dominoCooldown: 0,
     };
   });
@@ -80,8 +81,8 @@ export function calcShelfTotalBasePoints(prizes) {
 export function getPrizeMetrics(prize) {
   const shelf = STAGE_CONFIG.shelves[prize.shelfIndex];
   const zClamped = Math.max(-0.1, Math.min(1.15, prize.z));
-  const depthPerspective = 1 - zClamped * 0.11;
-  const scale = shelf.depthScale * depthPerspective;
+  const depthPerspective = 1 - zClamped * 0.12;
+  const scale = shelf.depthScale * depthPerspective * (prize.sizeScale || 1.0);
   const baseY = shelf.frontY - (shelf.frontY - shelf.backY) * zClamped;
   const width = prize.spec.width * scale;
   const height = prize.spec.height * scale;
@@ -109,9 +110,12 @@ export function getPrizeMetrics(prize) {
 }
 
 export function inspectAimTarget(prizes, aimX, aimY, sweetZoneBonus = 0) {
-  const highLimit = Math.min(0.32, HIGH_SHOT_ZONE + (sweetZoneBonus || 0));
-  const lowLimit = Math.max(0.68, LOW_SHOT_ZONE - (sweetZoneBonus || 0));
-  const sorted = [...prizes].sort((a, b) => b.shelfIndex - a.shelfIndex);
+  const highLimit = Math.min(0.34, HIGH_SHOT_ZONE + (sweetZoneBonus || 0));
+  const lowLimit = Math.max(0.66, LOW_SHOT_ZONE - (sweetZoneBonus || 0));
+  // 下段優先・同段内は手前(zが小さい)優先で判定
+  const sorted = [...prizes].sort((a, b) =>
+    b.shelfIndex !== a.shelfIndex ? b.shelfIndex - a.shelfIndex : a.z - b.z
+  );
   for (const prize of sorted) {
     if (prize.state !== 'standing') continue;
     const hit = hitTestPrizePoint(prize, aimX, aimY, 1.5);
@@ -691,10 +695,15 @@ function findPierceFollowTarget(prizes, bullet) {
 }
 
 function findHitOnShelf(prizes, shelfIndex, x, y, excludeUids) {
-  for (const prize of prizes) {
-    if (prize.shelfIndex !== shelfIndex) continue;
-    if (prize.state !== 'standing') continue;
-    if (excludeUids && excludeUids.has(prize.uid)) continue;
+  const candidates = prizes
+    .filter(
+      (p) =>
+        p.shelfIndex === shelfIndex &&
+        p.state === 'standing' &&
+        (!excludeUids || !excludeUids.has(p.uid))
+    )
+    .sort((a, b) => a.z - b.z);
+  for (const prize of candidates) {
     const hit = hitTestPrizePoint(prize, x, y, 2.0);
     if (hit) {
       return { prize, hit };
@@ -885,62 +894,98 @@ function resolveDominoCollisions(prizes, world, events) {
   for (let i = 0; i < prizes.length; i++) {
     const a = prizes[i];
     if (a.state !== 'standing' && a.state !== 'toppling_side') continue;
-    if (Math.abs(a.thetaX) < 0.14 && Math.abs(a.vx) < 10) continue;
 
     const mA = getPrizeMetrics(a);
-    const tipDir = Math.sign(a.thetaX) || Math.sign(a.vx);
-    if (tipDir === 0) continue;
 
-    const reachX = a.x + Math.sin(a.thetaX) * mA.height * 0.8 + tipDir * (mA.width * 0.48);
+    // 1) 横倒れドミノ連鎖（同列 z近傍の隣景品へ衝撃伝達）
+    if (Math.abs(a.thetaX) >= 0.14 || Math.abs(a.vx) >= 10) {
+      const tipDir = Math.sign(a.thetaX) || Math.sign(a.vx);
+      if (tipDir !== 0) {
+        const reachX = a.x + Math.sin(a.thetaX) * mA.height * 0.8 + tipDir * (mA.width * 0.48);
 
-    for (let j = 0; j < prizes.length; j++) {
-      if (i === j) continue;
-      const b = prizes[j];
-      if (b.shelfIndex !== a.shelfIndex) continue;
-      if (b.state !== 'standing') continue;
-      if (b.dominoCooldown > 0) continue;
+        for (let j = 0; j < prizes.length; j++) {
+          if (i === j) continue;
+          const b = prizes[j];
+          if (b.shelfIndex !== a.shelfIndex) continue;
+          if (b.state !== 'standing') continue;
+          if (b.dominoCooldown > 0) continue;
+          if (Math.abs(b.z - a.z) > 0.34) continue;
 
-      const dx = b.x - a.x;
-      if (Math.sign(dx) !== tipDir) continue;
-      if (Math.abs(dx) > 90) continue;
+          const dx = b.x - a.x;
+          if (Math.sign(dx) !== tipDir) continue;
+          if (Math.abs(dx) > 90) continue;
 
-      const mB = getPrizeMetrics(b);
-      const bNearEdge = b.x - tipDir * (mB.width * 0.5);
-      const overlap = tipDir > 0 ? reachX - bNearEdge : bNearEdge - reachX;
+          const mB = getPrizeMetrics(b);
+          const bNearEdge = b.x - tipDir * (mB.width * 0.5);
+          const overlap = tipDir > 0 ? reachX - bNearEdge : bNearEdge - reachX;
 
-      if (overlap > -2) {
-        const wasBWobbling =
-          b.wobbleEnergy > 0.16 || Math.abs(b.thetaZ) > 0.06 || Math.abs(b.omegaZ) > 0.35;
-        const speedA = Math.abs(a.omegaX) + Math.abs(a.thetaX) * 2.2;
+          if (overlap > -2) {
+            const wasBWobbling =
+              b.wobbleEnergy > 0.16 || Math.abs(b.thetaZ) > 0.06 || Math.abs(b.omegaZ) > 0.35;
+            const speedA = Math.abs(a.omegaX) + Math.abs(a.thetaX) * 2.2;
+            const massRatio = a.spec.mass / Math.max(0.5, b.spec.mass);
+            const transferX = Math.max(1.18, speedA * 0.9) * Math.min(1.5, 0.74 + massRatio * 0.55);
+
+            b.omegaX += tipDir * transferX;
+            b.omegaZ += 0.52 * Math.min(1.4, massRatio);
+            b.vz += 0.18 * Math.min(1.4, massRatio);
+            b.vx += tipDir * 15 * Math.min(1.3, massRatio);
+            b.wobbleEnergy = Math.min(1, b.wobbleEnergy + 0.85);
+            b.hitFlash = 0.75;
+            b.dominoCooldown = 0.24;
+            b.wasWobblingAtLastHit = wasBWobbling;
+
+            const activeChainId = a.chainId || nextChainUid++;
+            a.chainId = activeChainId;
+            b.chainId = activeChainId;
+            b.chainDepth = Math.max(b.chainDepth, (a.chainDepth || 1) + 1);
+
+            a.omegaX *= 0.65;
+            a.dominoCooldown = 0.16;
+
+            const impactX = (reachX + bNearEdge) * 0.5;
+            const impactY = mB.baseY - mB.visualHeight * 0.62;
+            events.push({
+              type: 'domino_hit',
+              source: a,
+              target: b,
+              material: b.material,
+              x: impactX,
+              y: impactY,
+            });
+          }
+        }
+      }
+    }
+
+    // 2) 手前列→奥列への後ろ倒れドミノ連鎖（2重陳列時に手前の景品が奥へ倒れて巻き込む！）
+    if (a.thetaZ > 0.24 || a.vz > 0.45) {
+      for (let j = 0; j < prizes.length; j++) {
+        if (i === j) continue;
+        const b = prizes[j];
+        if (b.shelfIndex !== a.shelfIndex || b.state !== 'standing' || b.dominoCooldown > 0) continue;
+        const dz = b.z - a.z;
+        if (dz <= 0.18 || dz > 0.58) continue;
+        const mB = getPrizeMetrics(b);
+        if (Math.abs(b.x - a.x) > (mA.width + mB.width) * 0.55) continue;
+
         const massRatio = a.spec.mass / Math.max(0.5, b.spec.mass);
-        const transferX = Math.max(1.18, speedA * 0.9) * Math.min(1.5, 0.74 + massRatio * 0.55);
-
-        b.omegaX += tipDir * transferX;
-        b.omegaZ += 0.52 * Math.min(1.4, massRatio);
-        b.vz += 0.18 * Math.min(1.4, massRatio);
-        b.vx += tipDir * 15 * Math.min(1.3, massRatio);
+        b.omegaZ += (1.15 + Math.abs(a.omegaZ) * 0.55) * Math.min(1.4, 0.72 + massRatio * 0.5);
+        b.vz += 0.25 * Math.min(1.3, massRatio);
         b.wobbleEnergy = Math.min(1, b.wobbleEnergy + 0.85);
         b.hitFlash = 0.75;
-        b.dominoCooldown = 0.24;
-        b.wasWobblingAtLastHit = wasBWobbling;
-
+        b.dominoCooldown = 0.28;
         const activeChainId = a.chainId || nextChainUid++;
         a.chainId = activeChainId;
         b.chainId = activeChainId;
         b.chainDepth = Math.max(b.chainDepth, (a.chainDepth || 1) + 1);
-
-        a.omegaX *= 0.65;
-        a.dominoCooldown = 0.16;
-
-        const impactX = (reachX + bNearEdge) * 0.5;
-        const impactY = mB.baseY - mB.visualHeight * 0.62;
         events.push({
           type: 'domino_hit',
           source: a,
           target: b,
           material: b.material,
-          x: impactX,
-          y: impactY,
+          x: (a.x + b.x) * 0.5,
+          y: mB.baseY - mB.visualHeight * 0.55,
         });
       }
     }

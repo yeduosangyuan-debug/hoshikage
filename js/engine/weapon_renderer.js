@@ -1,4 +1,4 @@
-import { STAGE_CONFIG } from '../config/prizes.js?v=4.0';
+import { STAGE_CONFIG } from '../config/prizes.js?v=4.1';
 
 /**
  * 武器専用Canvas 2Dレンダラー

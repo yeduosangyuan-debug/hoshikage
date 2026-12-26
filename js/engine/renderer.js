@@ -1,6 +1,6 @@
-import { STAGE_CONFIG } from '../config/prizes.js?v=4.0';
-import { getPrizeMetrics } from './physics.js?v=4.0';
-import { drawFirstPersonWeapon, drawWeaponProjectile } from './weapon_renderer.js?v=4.0';
+import { STAGE_CONFIG } from '../config/prizes.js?v=4.1';
+import { getPrizeMetrics } from './physics.js?v=4.1';
+import { drawFirstPersonWeapon, drawWeaponProjectile } from './weapon_renderer.js?v=4.1';
 
 /**
  * HTML5 Canvas 2D レンダラー（devicePixelRatio 完全対応）
@@ -476,6 +476,46 @@ export class StageRenderer {
         break;
       case 'rc_car':
         this._drawRcCarBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
+      case 'retro_console':
+        this._drawRetroConsole(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
+      case 'daruma':
+        this._drawDaruma(ctx, pal, w, h, hw, thw);
+        break;
+      case 'maneki_neko':
+      case 'gold_neko':
+        this._drawManekiNeko(ctx, pal, w, h, hw, thw, prize.type === 'gold_neko');
+        break;
+      case 'karakuri_clock':
+        this._drawKarakuriClock(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
+      case 'silver_trophy':
+        this._drawSilverTrophy(ctx, pal, w, h, hw, thw);
+        break;
+      case 'lacquer_chest':
+        this._drawLacquerChest(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
+      case 'crystal_vase':
+        this._drawCrystalVase(ctx, pal, w, h, hw, thw);
+        break;
+      case 'gold_bar':
+        this._drawGoldBar(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
+      case 'jade_dragon':
+        this._drawJadeDragon(ctx, pal, w, h, hw, thw);
+        break;
+      case 'royal_jewelbox':
+        this._drawRoyalJewelBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
+      case 'gold_shachi':
+        this._drawGoldShachi(ctx, pal, w, h, hw, thw);
+        break;
+      case 'star_kaleido':
+        this._drawStarKaleido(ctx, pal, w, h, hw, thw);
+        break;
+      case 'legend_mikoshi':
+        this._drawLegendMikoshi(ctx, pal, w, h, hw, thw);
         break;
       default:
         this._drawCaramelBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
@@ -1051,6 +1091,464 @@ export class StageRenderer {
     ctx.lineTo(-hw, 0);
     ctx.closePath();
     ctx.stroke();
+  }
+
+  _drawRetroConsole(ctx, pal, w, h, hw, thw, leanFactor, topFaceH) {
+    this._drawBoxTopFace(ctx, pal.highlight, thw, h, topFaceH, leanFactor);
+    const g = ctx.createLinearGradient(-hw, -h, hw, 0);
+    g.addColorStop(0, pal.highlight);
+    g.addColorStop(0.5, pal.main);
+    g.addColorStop(1, pal.shade);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 臙脂色のバンド＋金プレート（ファミコン風）
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-hw * 0.92, -h * 0.78, w * 0.92, h * 0.24);
+    ctx.fillStyle = pal.label;
+    ctx.fillRect(-hw * 0.56, -h * 0.72, w * 0.56, h * 0.12);
+    // 十字キー＆ABボタン風シルエット
+    ctx.fillStyle = '#261e24';
+    ctx.fillRect(-hw * 0.62, -h * 0.34, w * 0.22, h * 0.08);
+    ctx.fillRect(-hw * 0.54, -h * 0.42, w * 0.06, h * 0.24);
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(hw * 0.22, -h * 0.3, Math.max(2.4, h * 0.07), 0, Math.PI * 2);
+    ctx.arc(hw * 0.48, -h * 0.3, Math.max(2.4, h * 0.07), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#6e1620';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-hw * 0.96, -h, w * 0.96, h);
+  }
+
+  _drawDaruma(ctx, pal, w, h, hw, thw) {
+    const rx = hw * 0.96;
+    const ry = h * 0.5;
+    const cy = -ry;
+    const grad = ctx.createRadialGradient(-rx * 0.3, cy - ry * 0.25, 2, 0, cy, Math.max(rx, ry));
+    grad.addColorStop(0, pal.highlight);
+    grad.addColorStop(0.45, pal.main);
+    grad.addColorStop(1, pal.shade);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 肌色の顔窓
+    ctx.fillStyle = pal.label;
+    ctx.beginPath();
+    ctx.ellipse(0, cy - ry * 0.18, rx * 0.64, ry * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 鶴眉＆黒目＆ひげ
+    ctx.fillStyle = '#1f1614';
+    ctx.fillRect(-rx * 0.42, cy - ry * 0.32, rx * 0.3, ry * 0.08);
+    ctx.fillRect(rx * 0.12, cy - ry * 0.32, rx * 0.3, ry * 0.08);
+    ctx.beginPath();
+    ctx.arc(-rx * 0.24, cy - ry * 0.16, Math.max(2.2, rx * 0.11), 0, Math.PI * 2);
+    ctx.arc(rx * 0.24, cy - ry * 0.16, Math.max(2.2, rx * 0.11), 0, Math.PI * 2);
+    ctx.fill();
+    // 腹の金模様
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, cy + ry * 0.36, rx * 0.42, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+    ctx.fillStyle = pal.accent;
+    ctx.font = `900 ${Math.max(8, Math.round(h * 0.24))}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('福', 0, cy + ry * 0.42);
+  }
+
+  _drawManekiNeko(ctx, pal, w, h, hw, thw, isGold = false) {
+    ctx.save();
+    if (isGold) {
+      ctx.shadowColor = '#ffd84d';
+      ctx.shadowBlur = 8;
+    }
+    const g = ctx.createLinearGradient(-hw, -h, hw, 0);
+    g.addColorStop(0, pal.highlight);
+    g.addColorStop(0.5, pal.main);
+    g.addColorStop(1, pal.shade);
+
+    // 胴体
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, -h * 0.34, hw * 0.86, h * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 挙げた右手（招き手）
+    ctx.beginPath();
+    ctx.ellipse(-hw * 0.66, -h * 0.62, hw * 0.24, h * 0.2, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    // 頭＋三角耳
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.72, hw * 0.64, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-hw * 0.56, -h * 0.84);
+    ctx.lineTo(-hw * 0.36, -h);
+    ctx.lineTo(-hw * 0.12, -h * 0.88);
+    ctx.moveTo(hw * 0.56, -h * 0.84);
+    ctx.lineTo(hw * 0.36, -h);
+    ctx.lineTo(hw * 0.12, -h * 0.88);
+    ctx.fill();
+
+    // 赤い首輪＋金鈴＋小判
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-hw * 0.52, -h * 0.54, w * 0.52, h * 0.08);
+    ctx.fillStyle = '#ffe066';
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.49, Math.max(2.6, hw * 0.14), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = isGold ? '#fff8cc' : pal.label;
+    ctx.beginPath();
+    ctx.ellipse(hw * 0.12, -h * 0.24, hw * 0.3, h * 0.17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#9e6b08';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 目・鼻
+    ctx.fillStyle = '#1f1614';
+    ctx.beginPath();
+    ctx.arc(-hw * 0.22, -h * 0.73, 1.8, 0, Math.PI * 2);
+    ctx.arc(hw * 0.22, -h * 0.73, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawKarakuriClock(ctx, pal, w, h, hw, thw, leanFactor, topFaceH) {
+    this._drawBoxTopFace(ctx, pal.highlight, thw * 0.9, h, topFaceH, leanFactor);
+    const g = ctx.createLinearGradient(-hw, -h, hw, 0);
+    g.addColorStop(0, pal.highlight);
+    g.addColorStop(0.5, pal.main);
+    g.addColorStop(1, pal.shade);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-thw * 0.92, -h * 0.86);
+    ctx.quadraticCurveTo(0, -h * 1.06, thw * 0.92, -h * 0.86);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 文字盤＋針
+    const r = Math.min(hw * 0.62, h * 0.22);
+    const cy = -h * 0.64;
+    ctx.fillStyle = pal.label;
+    ctx.beginPath();
+    ctx.arc(0, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.strokeStyle = '#24140e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, cy);
+    ctx.lineTo(0, cy - r * 0.68);
+    ctx.moveTo(0, cy);
+    ctx.lineTo(r * 0.52, cy + r * 0.15);
+    ctx.stroke();
+
+    // 振り子窓
+    ctx.fillStyle = '#1f0f08';
+    ctx.fillRect(-hw * 0.36, -h * 0.36, w * 0.36, h * 0.28);
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.16, hw * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  _drawSilverTrophy(ctx, pal, w, h, hw, thw) {
+    const g = ctx.createLinearGradient(-hw, -h, hw, 0);
+    g.addColorStop(0, pal.highlight);
+    g.addColorStop(0.45, pal.main);
+    g.addColorStop(1, pal.shade);
+
+    // 台座
+    ctx.fillStyle = pal.label;
+    ctx.fillRect(-hw * 0.68, -h * 0.18, w * 0.68, h * 0.18);
+    // 支柱
+    ctx.fillStyle = g;
+    ctx.fillRect(-hw * 0.18, -h * 0.46, w * 0.18, h * 0.28);
+    // 聖杯カップ
+    ctx.beginPath();
+    ctx.moveTo(-thw * 0.85, -h);
+    ctx.lineTo(thw * 0.85, -h);
+    ctx.quadraticCurveTo(hw * 0.72, -h * 0.45, 0, -h * 0.44);
+    ctx.quadraticCurveTo(-hw * 0.72, -h * 0.45, -thw * 0.85, -h);
+    ctx.closePath();
+    ctx.fill();
+
+    // 両耳ハンドル
+    ctx.strokeStyle = pal.highlight;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(-hw * 0.72, -h * 0.76, hw * 0.26, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(hw * 0.72, -h * 0.76, hw * 0.26, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.stroke();
+
+    // 青い星エンブレム
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.72, hw * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  _drawLacquerChest(ctx, pal, w, h, hw, thw, leanFactor, topFaceH) {
+    this._drawBoxTopFace(ctx, pal.highlight, thw, h, topFaceH, leanFactor);
+    const g = ctx.createLinearGradient(-hw, -h, hw, 0);
+    g.addColorStop(0, pal.highlight);
+    g.addColorStop(0.4, pal.main);
+    g.addColorStop(1, pal.shade);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 金の帯金具と錠前
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-hw * 0.96, -h * 0.64, w * 0.96, h * 0.1);
+    ctx.fillRect(-hw * 0.94, -h, w * 0.14, h);
+    ctx.fillRect(hw * 0.8, -h, w * 0.14, h);
+    ctx.fillRect(-hw * 0.2, -h * 0.7, w * 0.2, h * 0.26);
+    ctx.fillStyle = pal.label;
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.58, Math.max(2.4, h * 0.06), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  _drawCrystalVase(ctx, pal, w, h, hw, thw) {
+    ctx.save();
+    ctx.shadowColor = pal.main;
+    ctx.shadowBlur = 9;
+    const g = ctx.createLinearGradient(-hw, -h, hw, 0);
+    g.addColorStop(0, pal.highlight);
+    g.addColorStop(0.35, pal.main);
+    g.addColorStop(0.7, pal.accent);
+    g.addColorStop(1, pal.shade);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-thw * 0.65, -h);
+    ctx.lineTo(thw * 0.65, -h);
+    ctx.lineTo(thw * 0.42, -h * 0.72);
+    ctx.quadraticCurveTo(hw * 1.05, -h * 0.42, hw * 0.64, 0);
+    ctx.lineTo(-hw * 0.64, 0);
+    ctx.quadraticCurveTo(-hw * 1.05, -h * 0.42, -thw * 0.42, -h * 0.72);
+    ctx.closePath();
+    ctx.fill();
+
+    // ダイヤカット光沢線
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-hw * 0.35, -h * 0.58);
+    ctx.lineTo(0, -h * 0.35);
+    ctx.lineTo(hw * 0.35, -h * 0.58);
+    ctx.lineTo(0, -h * 0.14);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawGoldBar(ctx, pal, w, h, hw, thw, leanFactor, topFaceH) {
+    ctx.save();
+    ctx.shadowColor = '#ffd84d';
+    ctx.shadowBlur = 9;
+    // 2段積みの純金延べ棒ピラミッド！
+    const drawIngot = (cx, by, iw, ih) => {
+      const g = ctx.createLinearGradient(cx - iw * 0.5, by - ih, cx + iw * 0.5, by);
+      g.addColorStop(0, pal.highlight);
+      g.addColorStop(0.45, pal.main);
+      g.addColorStop(1, pal.shade);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(cx - iw * 0.36, by - ih);
+      ctx.lineTo(cx + iw * 0.36, by - ih);
+      ctx.lineTo(cx + iw * 0.5, by);
+      ctx.lineTo(cx - iw * 0.5, by);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fff5b8';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    };
+    const ih = h * 0.52;
+    drawIngot(-hw * 0.48, 0, w * 0.5, ih);
+    drawIngot(hw * 0.48, 0, w * 0.5, ih);
+    drawIngot(0, -ih * 0.88, w * 0.54, ih);
+    ctx.restore();
+  }
+
+  _drawJadeDragon(ctx, pal, w, h, hw, thw) {
+    ctx.save();
+    ctx.shadowColor = '#4cffb0';
+    ctx.shadowBlur = 9;
+    // 木製台座
+    ctx.fillStyle = '#3b1e10';
+    ctx.fillRect(-hw * 0.72, -h * 0.14, w * 0.72, h * 0.14);
+    // S字にうねる翡翠の龍
+    ctx.strokeStyle = pal.main;
+    ctx.lineWidth = Math.max(6, hw * 0.46);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-hw * 0.36, -h * 0.18);
+    ctx.bezierCurveTo(hw * 0.7, -h * 0.3, -hw * 0.7, -h * 0.62, hw * 0.2, -h * 0.88);
+    ctx.stroke();
+    // ハイライト背びれ
+    ctx.strokeStyle = pal.highlight;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // 龍が抱く金の宝玉
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(-hw * 0.12, -h * 0.76, Math.max(4, hw * 0.24), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawRoyalJewelBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH) {
+    this._drawBoxTopFace(ctx, pal.accent, thw, h, topFaceH, leanFactor);
+    const g = ctx.createLinearGradient(-hw, -h, hw, 0);
+    g.addColorStop(0, pal.highlight);
+    g.addColorStop(0.45, pal.main);
+    g.addColorStop(1, pal.shade);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 溢れる宝石（ダイヤ・ルビー・サファイア）
+    const gems = [
+      { x: -hw * 0.42, y: -h * 0.82, col: '#66e6ff' },
+      { x: 0, y: -h * 0.88, col: '#ffffff' },
+      { x: hw * 0.42, y: -h * 0.82, col: '#ff52ba' },
+      { x: -hw * 0.22, y: -h * 0.72, col: '#ffe066' },
+      { x: hw * 0.22, y: -h * 0.72, col: '#7dffb3' },
+    ];
+    gems.forEach((gm) => {
+      ctx.fillStyle = gm.col;
+      ctx.beginPath();
+      ctx.arc(gm.x, gm.y, Math.max(3, hw * 0.14), 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-hw * 0.94, -h * 0.62, w * 0.94, h * 0.62);
+  }
+
+  _drawGoldShachi(ctx, pal, w, h, hw, thw) {
+    ctx.save();
+    ctx.shadowColor = '#ffd84d';
+    ctx.shadowBlur = 11;
+    // 瓦台座
+    ctx.fillStyle = '#2d3540';
+    ctx.fillRect(-hw * 0.75, -h * 0.14, w * 0.75, h * 0.14);
+    // 反り返る金の鯱鉾シルエット
+    const g = ctx.createLinearGradient(-hw, -h, hw, 0);
+    g.addColorStop(0, pal.highlight);
+    g.addColorStop(0.5, pal.main);
+    g.addColorStop(1, pal.shade);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-hw * 0.56, -h * 0.14);
+    ctx.quadraticCurveTo(-hw * 0.62, -h * 0.65, hw * 0.15, -h * 0.96);
+    ctx.lineTo(hw * 0.58, -h * 0.82);
+    ctx.quadraticCurveTo(hw * 0.08, -h * 0.58, hw * 0.54, -h * 0.14);
+    ctx.closePath();
+    ctx.fill();
+    // 尾びれ＆赤い目
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(-hw * 0.24, -h * 0.28, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawStarKaleido(ctx, pal, w, h, hw, thw) {
+    ctx.save();
+    ctx.shadowColor = '#b27aff';
+    ctx.shadowBlur = 12;
+    const g = ctx.createLinearGradient(-hw, -h, hw, 0);
+    g.addColorStop(0, pal.highlight);
+    g.addColorStop(0.4, pal.main);
+    g.addColorStop(1, pal.shade);
+    ctx.fillStyle = g;
+    ctx.fillRect(-hw * 0.58, -h * 0.94, w * 0.58, h * 0.94);
+
+    // 金リング装飾
+    ctx.fillStyle = pal.label;
+    ctx.fillRect(-hw * 0.66, -h * 0.96, w * 0.66, h * 0.1);
+    ctx.fillRect(-hw * 0.66, -h * 0.12, w * 0.66, h * 0.12);
+
+    // 星屑ウィンドウ
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.52, hw * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.52, hw * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawLegendMikoshi(ctx, pal, w, h, hw, thw) {
+    ctx.save();
+    ctx.shadowColor = '#ffd84d';
+    ctx.shadowBlur = 13;
+    // 担ぎ棒
+    ctx.fillStyle = pal.main;
+    ctx.fillRect(-hw * 1.05, -h * 0.14, w * 1.05, h * 0.1);
+    // 漆黒の御社本体
+    ctx.fillStyle = pal.main;
+    ctx.fillRect(-hw * 0.58, -h * 0.58, w * 0.58, h * 0.44);
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(-hw * 0.58, -h * 0.58, w * 0.58, h * 0.44);
+    // 赤い鳥居飾り
+    ctx.fillStyle = pal.label;
+    ctx.fillRect(-hw * 0.24, -h * 0.48, w * 0.24, h * 0.28);
+
+    // 反り返る豪華屋根
+    ctx.fillStyle = pal.main;
+    ctx.beginPath();
+    ctx.moveTo(-hw * 0.92, -h * 0.58);
+    ctx.quadraticCurveTo(0, -h * 0.92, hw * 0.92, -h * 0.58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // 頂上の純金鳳凰
+    ctx.fillStyle = pal.highlight;
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 1.02);
+    ctx.lineTo(hw * 0.34, -h * 0.84);
+    ctx.lineTo(0, -h * 0.78);
+    ctx.lineTo(-hw * 0.34, -h * 0.84);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   _drawWobbleLines(ctx, m, prize, time) {

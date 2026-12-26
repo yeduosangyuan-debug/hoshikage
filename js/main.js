@@ -4,32 +4,32 @@ import {
   getAmmoById,
   getAmmoByRoute,
   isAmmoAvailableToBuy,
-} from './config/ammo.js?v=4.0';
-import { DEFAULT_TUNING, PRIZE_CATALOG, STAGE_CONFIG } from './config/prizes.js?v=4.0';
+} from './config/ammo.js?v=4.1';
+import { DEFAULT_TUNING, PRIZE_CATALOG, STAGE_CONFIG } from './config/prizes.js?v=4.1';
 import {
   computeEffectiveStats,
   getUpgradeCost,
   getUpgradeDef,
-} from './config/upgrades.js?v=4.0';
+} from './config/upgrades.js?v=4.1';
 import {
   DEFAULT_WEAPON_ID,
   getWeaponById,
   isWeaponAvailableToBuy,
   WEAPON_LIST,
-} from './config/weapons.js?v=4.0';
+} from './config/weapons.js?v=4.1';
 import {
   calcShelfTotalBasePoints,
   createBullet,
   createShelfPrizes,
   inspectAimTarget,
   stepPhysics,
-} from './engine/physics.js?v=4.0';
-import { AudioEngine } from './engine/audio.js?v=4.0';
-import { InputController } from './engine/input.js?v=4.0';
-import { StageRenderer } from './engine/renderer.js?v=4.0';
-import { formatDuration, formatPoints, HudController } from './ui/hud.js?v=4.0';
-import { SaveManager } from './ui/save.js?v=4.0';
-import { countAffordableShopItems, ShopController } from './ui/shop.js?v=4.0';
+} from './engine/physics.js?v=4.1';
+import { AudioEngine } from './engine/audio.js?v=4.1';
+import { InputController } from './engine/input.js?v=4.1';
+import { StageRenderer } from './engine/renderer.js?v=4.1';
+import { formatDuration, formatPoints, HudController } from './ui/hud.js?v=4.1';
+import { SaveManager } from './ui/save.js?v=4.1';
+import { countAffordableShopItems, ShopController } from './ui/shop.js?v=4.1';
 
 const FIXED_DT = 1 / 60;
 const BASE_SWAY_X = 15.5;
@@ -80,6 +80,7 @@ const debugOverlay = document.getElementById('debug-overlay');
 const debugCloseBtn = document.getElementById('debug-close-btn');
 const add1kBtn = document.getElementById('add-1k-btn');
 const add50kBtn = document.getElementById('add-50k-btn');
+const add1mBtn = document.getElementById('add-1m-btn');
 const muteToggleBtn = document.getElementById('mute-toggle-btn');
 const statsSummaryEl = document.getElementById('stats-summary');
 const copyParamsBtn = document.getElementById('copy-params-btn');
@@ -1257,6 +1258,14 @@ add50kBtn.addEventListener('click', () => {
   saveManager.saveNow();
   renderStatsSummary();
   hud.showToast('+50,000 Pt 追加しました');
+});
+
+add1mBtn.addEventListener('click', () => {
+  audio.unlock();
+  addPoints(1000000, true);
+  saveManager.saveNow();
+  renderStatsSummary();
+  hud.showToast('+1,000,000 Pt 追加しました');
 });
 
 muteToggleBtn.addEventListener('click', () => {

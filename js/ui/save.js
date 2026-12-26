@@ -1,7 +1,7 @@
-import { AMMO_MAP, DEFAULT_AMMO_BY_ROUTE } from '../config/ammo.js?v=4.0';
-import { DEFAULT_CONTROL_MODE } from '../config/prizes.js?v=4.0';
-import { createInitialUpgradeLevels, UPGRADE_DEFS } from '../config/upgrades.js?v=4.0';
-import { DEFAULT_WEAPON_ID, WEAPON_MAP } from '../config/weapons.js?v=4.0';
+import { AMMO_MAP, DEFAULT_AMMO_BY_ROUTE } from '../config/ammo.js?v=4.1';
+import { DEFAULT_CONTROL_MODE } from '../config/prizes.js?v=4.1';
+import { createInitialUpgradeLevels, UPGRADE_DEFS } from '../config/upgrades.js?v=4.1';
+import { DEFAULT_WEAPON_ID, WEAPON_MAP } from '../config/weapons.js?v=4.1';
 
 export const SAVE_STORAGE_KEY = 'ennichi_shateki_save_v2';
 

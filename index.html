@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./css/style.css?v=4.0">
+  <link rel="stylesheet" href="./css/style.css?v=4.1">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -136,8 +136,9 @@
           <div class="debug-section-box">
             <div class="debug-section-title">テスト補助 &amp; サウンド</div>
             <div class="debug-btn-row">
-              <button id="add-1k-btn" type="button" class="action-btn test-pt">+1,000 Pt</button>
-              <button id="add-50k-btn" type="button" class="action-btn test-pt">+50,000 Pt</button>
+              <button id="add-1k-btn" type="button" class="action-btn test-pt">+1K Pt</button>
+              <button id="add-50k-btn" type="button" class="action-btn test-pt">+50K Pt</button>
+              <button id="add-1m-btn" type="button" class="action-btn test-pt">+1M Pt</button>
               <button id="mute-toggle-btn" type="button" class="action-btn secondary">音: ON</button>
             </div>
           </div>
@@ -160,9 +161,9 @@
           <div class="slider-group">
             <div class="slider-row">
               <label for="slider-sway">手ブレの強さ (ベース)</label>
-              <output id="val-sway">1.60</output>
+              <output id="val-sway">0.35</output>
             </div>
-            <input id="slider-sway" type="range" min="0.00" max="3.50" step="0.05" value="1.60">
+            <input id="slider-sway" type="range" min="0.00" max="3.50" step="0.05" value="0.35">
           </div>
 
           <div class="slider-group">
@@ -266,6 +267,6 @@
       };
     })();
   </script>
-  <script type="module" src="./js/main.js?v=4.0"></script>
+  <script type="module" src="./js/main.js?v=4.1"></script>
 </body>
 </html>

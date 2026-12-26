@@ -4,8 +4,13 @@
  * - 圧縮ピット関連の強化は廃止し、シンプルで爽快な「武器 × 弾・矢 × 屋台」構成へ刷新
  */
 
-import { getAmmoById } from './ammo.js?v=4.0';
-import { getWeaponById } from './weapons.js?v=4.0';
+import { getAmmoById } from './ammo.js?v=4.1';
+import {
+  MAX_PRIZE_GRADE,
+  MAX_SHELF_LEVEL,
+  PRIZE_GRADE_LABELS,
+} from './prizes.js?v=4.1';
+import { getWeaponById } from './weapons.js?v=4.1';
 
 export const SHOP_TABS = [
   { id: 'firearm', label: '🔫 銃・弾' },
@@ -87,37 +92,27 @@ export const UPGRADE_DEFS = [
     formatValue: (lv) => `コア威力 ×${getAmmoPowerUpgradeMul(lv).toFixed(2)} / 波動+${Math.round(lv * 8)}%`,
   },
 
-  // ===== 🏮 屋台（景品と補充） =====
+  // ===== 🏮 屋台（景品と陳列数：最大Lv.20） =====
   {
     id: 'prizeGrade',
     category: 'stall',
     group: 'stall',
     name: '景品グレード解放',
-    desc: '棚に並ぶ上位景品を解放（高額・重量級の景品が出現）',
+    desc: '棚に並ぶ上位景品を解放（Lv.20「伝説の縁日神輿」まで拡張）',
     baseCost: 80,
-    growthRate: 2.55,
-    maxLevel: 5,
-    formatValue: (lv) => {
-      const labels = [
-        'Lv0: 駄菓子・瓶',
-        'Lv1: ビー玉瓶・駄菓子袋',
-        'Lv2: ミニカー',
-        'Lv3: 木箱おもちゃ',
-        'Lv4: ブリキロボ',
-        'Lv5: 特賞ラジコン',
-      ];
-      return labels[Math.min(labels.length - 1, lv)];
-    },
+    growthRate: 1.82,
+    maxLevel: MAX_PRIZE_GRADE,
+    formatValue: (lv) => PRIZE_GRADE_LABELS[Math.min(PRIZE_GRADE_LABELS.length - 1, lv)] || `Lv.${lv}`,
   },
   {
     id: 'restock',
     category: 'stall',
     group: 'stall',
-    name: '棚補充＆陳列数',
-    desc: '棚全滅時の補充時間を短縮＆同時陳列数を増やす',
+    name: '棚の陳列数＆補充速度',
+    desc: '1度に棚へ並ぶ景品数を最大27個まで増やし、補充も高速化',
     baseCost: 65,
-    growthRate: 1.9,
-    maxLevel: 6,
+    growthRate: 1.72,
+    maxLevel: MAX_SHELF_LEVEL,
     formatValue: (lv) => `${getShelfCapacity(lv)}個 / ${getRestockDelay(lv).toFixed(2)}秒`,
   },
 ];
@@ -156,14 +151,12 @@ export function getAmmoPowerUpgradeMul(lv) {
 }
 
 export function getRestockDelay(restockLevel) {
-  return Math.max(0.35, Number((1.0 - (restockLevel || 0) * 0.11).toFixed(2)));
+  return Math.max(0.25, Number((1.0 - (restockLevel || 0) * 0.038).toFixed(2)));
 }
 
 export function getShelfCapacity(restockLevel) {
-  const lv = restockLevel || 0;
-  if (lv >= 4) return 9;
-  if (lv >= 2) return 8;
-  return 7;
+  const lv = Math.max(0, Math.min(MAX_SHELF_LEVEL, Math.floor(restockLevel || 0)));
+  return 7 + lv; // Lv.0=7個 → Lv.5=12個 → Lv.10=17個 → Lv.20=27個
 }
 
 /**

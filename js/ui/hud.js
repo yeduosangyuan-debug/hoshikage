@@ -2,8 +2,8 @@
  * ポイント数値フォーマット・装備中武器バッジ・装備中弾/矢バッジ・装填ゲージHUD管理
  */
 
-import { AMMO_ROUTE_LABELS } from '../config/ammo.js?v=4.0';
-import { WEAPON_ROUTES } from '../config/weapons.js?v=4.0';
+import { AMMO_ROUTE_LABELS } from '../config/ammo.js?v=4.1';
+import { WEAPON_ROUTES } from '../config/weapons.js?v=4.1';
 
 const ROUTE_ICON_MAP = Object.fromEntries(WEAPON_ROUTES.map((r) => [r.id, r.icon]));
 

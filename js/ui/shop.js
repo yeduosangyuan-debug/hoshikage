@@ -4,21 +4,21 @@ import {
   AMMO_ROUTE_LABELS,
   getAmmoByRoute,
   isAmmoAvailableToBuy,
-} from '../config/ammo.js?v=4.0';
+} from '../config/ammo.js?v=4.1';
 import {
   getUpgradeCost,
   SHOP_TABS,
   UPGRADE_DEFS,
-} from '../config/upgrades.js?v=4.0';
+} from '../config/upgrades.js?v=4.1';
 import {
   getWeaponsByRoute,
   isWeaponAvailableToBuy,
   WEAPON_LIST,
   WEAPON_MAP,
   WEAPON_ROUTES,
-} from '../config/weapons.js?v=4.0';
-import { drawAmmoPreview, drawWeaponPreview } from '../engine/weapon_renderer.js?v=4.0';
-import { formatPoints } from './hud.js?v=4.0';
+} from '../config/weapons.js?v=4.1';
+import { drawAmmoPreview, drawWeaponPreview } from '../engine/weapon_renderer.js?v=4.1';
+import { formatPoints } from './hud.js?v=4.1';
 
 const ROUTE_MAP = Object.fromEntries(WEAPON_ROUTES.map((r) => [r.id, r]));
 
