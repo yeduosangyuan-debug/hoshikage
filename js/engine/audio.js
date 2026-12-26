@@ -237,23 +237,24 @@ export class AudioEngine {
       return;
     }
 
-    // 縁日コルク銃（＋圧縮弾質量による重み変化）
-    const isHeavyAmmo =
-      ammoOrTier && typeof ammoOrTier === 'object' && ammoOrTier.isCompressed && ammoOrTier.totalMass >= 2.2;
+    // 縁日コルク銃（装填中の弾ランクに応じて重みと響きが変化）
+    const ammoTier =
+      ammoOrTier && typeof ammoOrTier === 'object' ? ammoOrTier.soundTier || 0 : Number(ammoOrTier) || 0;
+    const isHeavyAmmo = ammoTier >= 2;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(isHeavyAmmo ? 150 : 190, now);
-    osc.frequency.exponentialRampToValueAtTime(isHeavyAmmo ? 390 : 520, now + 0.022);
-    osc.frequency.exponentialRampToValueAtTime(isHeavyAmmo ? 85 : 115, now + 0.11);
+    osc.frequency.setValueAtTime(isHeavyAmmo ? 155 : 190, now);
+    osc.frequency.exponentialRampToValueAtTime(isHeavyAmmo ? 420 : 520, now + 0.022);
+    osc.frequency.exponentialRampToValueAtTime(isHeavyAmmo ? 82 : 115, now + 0.11);
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.45, now + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    gain.gain.linearRampToValueAtTime(isHeavyAmmo ? 0.5 : 0.45, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.125);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.13);
-    this._playNoiseBurst(now, 0.045, 1100, 'bandpass', 1.4, 0.28);
+    this._playNoiseBurst(now, 0.048, isHeavyAmmo ? 1400 : 1100, 'bandpass', 1.4, isHeavyAmmo ? 0.32 : 0.28);
   }
 
   _playLowPunch(startTime, startF, endF, volume, duration) {

@@ -12,50 +12,34 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./css/style.css?v=3.0">
+  <link rel="stylesheet" href="./css/style.css?v=4.0">
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- 上部（約54%）：射的ステージ（Canvas）＋ 装填弾HUD ＋ 装備武器クイック切替 -->
+    <!-- 上部（約58%）：射的ステージ（Canvas）＋ 装填弾/矢バッジ ＋ 装備武器バッジ -->
     <section id="stage-section" class="stage-section" aria-label="射的ステージ">
       <canvas id="game-canvas"></canvas>
       <div id="stage-hint" class="stage-hint" aria-live="polite"></div>
 
-      <!-- 装填中の弾スペックHUD（銃の左横・タップ透過） -->
-      <div id="ammo-hud-box" class="ammo-hud-box" aria-label="装填中の弾スペック">
-        <div class="ammo-hud-row">
-          <span id="ammo-hud-name" class="ammo-hud-name">コルク栓</span>
-          <span id="ammo-hud-status" class="ammo-status-pill status-optimal">適正</span>
-        </div>
-        <div id="ammo-hud-meta" class="ammo-hud-meta">1.0kg ×1.0</div>
-      </div>
+      <!-- 装填中の弾・矢バッジ（銃の左横・ワンタップで解放済み弾/矢を切替／ショップを開く） -->
+      <button id="ammo-badge-btn" type="button" class="ammo-badge-btn" aria-label="装填中の弾・矢を切り替える">
+        <span id="ammo-badge-icon" class="weapon-badge-icon">💥</span>
+        <span class="ammo-badge-text">
+          <span id="ammo-badge-name" class="weapon-badge-name">コルク栓</span>
+          <span id="ammo-badge-meta" class="ammo-badge-meta">威力×1.0</span>
+        </span>
+        <span id="ammo-badge-switch" class="weapon-badge-switch">強化</span>
+      </button>
 
       <!-- 装備中の武器バッジ（銃の右横・ワンタップで解放済み武器を持ち替え／ショップを開く） -->
       <button id="weapon-badge-btn" type="button" class="weapon-badge-btn" aria-label="装備中の武器を切り替える">
         <span id="weapon-badge-icon" class="weapon-badge-icon">🔫</span>
         <span id="weapon-badge-name" class="weapon-badge-name">コルク銃</span>
-        <span id="weapon-badge-switch" class="weapon-badge-switch">ショップ</span>
+        <span id="weapon-badge-switch" class="weapon-badge-switch">強化</span>
       </button>
     </section>
 
-    <!-- 回収ピット（景品トレイ）：売却してPt化するか、圧縮して次弾にするかを選ぶ -->
-    <section id="pit-bar" class="pit-bar" aria-label="回収ピット">
-      <div class="pit-tray">
-        <div class="pit-tray-head">
-          <span class="pit-title">回収ピット</span>
-          <span id="pit-count" class="pit-count">0/6</span>
-        </div>
-        <div id="pit-slots" class="pit-slots">
-          <span class="pit-empty-text">落ちた景品がここに溜まります</span>
-        </div>
-      </div>
-      <div class="pit-actions">
-        <button id="pit-sell-btn" type="button" class="pit-btn sell-btn" disabled>💰 売却</button>
-        <button id="pit-compress-btn" type="button" class="pit-btn compress-btn" disabled>🗜️ 圧縮</button>
-      </div>
-    </section>
-
-    <!-- 中部：所持Pt・装填ゲージ・強化ショップ・操作切替 -->
+    <!-- 中部（約8%）：所持Pt・装填ゲージ・強化ショップ・操作切替 -->
     <section id="status-bar" class="status-bar" aria-label="ステータスバー">
       <div class="points-box" aria-label="所持ポイント">
         <div class="points-top-row">
@@ -63,7 +47,7 @@
           <span class="points-unit">Pt</span>
         </div>
         <div class="reload-mini-row">
-          <span id="ammo-label" class="ammo-chip">コルク</span>
+          <span id="ammo-label" class="ammo-chip">コルク栓</span>
           <div class="reload-track">
             <div id="reload-fill" class="reload-fill"></div>
           </div>
@@ -87,7 +71,7 @@
       </div>
     </section>
 
-    <!-- 下部：操作エリア -->
+    <!-- 下部（約34%）：操作エリア -->
     <section id="control-area" class="control-area" aria-label="操作エリア">
       <!-- モードA：トラックパッド照準＋発射ボタン -->
       <div id="mode-a-panel" class="mode-a-panel hidden">
@@ -115,9 +99,9 @@
           <p class="mode-b-title">モードB：オフセット直接照準（片手向け）</p>
           <p class="mode-b-desc">
             上のステージを直接ドラッグ（指の <strong>約60px上</strong> に照準）→ 離して発射。<br>
-            落ちた景品はピットで <strong>💰売却</strong> か <strong>🗜️圧縮弾</strong> に！
+            貯めたPtで <strong>銃と弾</strong>・<strong>弓と矢</strong>・<strong>異次元兵器</strong> をそれぞれ強化！
           </p>
-          <p class="mode-b-tip">紙木:横スピン ／ 硝子:飛散ショック ／ 金属:高密度貫通</p>
+          <p class="mode-b-tip">上1/5:後ろ倒れ ／ 下1/5:手前倒れ ／ 弓は長押しで引き絞り</p>
         </div>
       </div>
     </section>
@@ -282,6 +266,6 @@
       };
     })();
   </script>
-  <script type="module" src="./js/main.js?v=3.0"></script>
+  <script type="module" src="./js/main.js?v=4.0"></script>
 </body>
 </html>

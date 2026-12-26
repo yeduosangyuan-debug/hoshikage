@@ -1,4 +1,4 @@
-import { STAGE_CONFIG } from '../config/prizes.js?v=3.0';
+import { STAGE_CONFIG } from '../config/prizes.js?v=4.0';
 
 /**
  * 武器専用Canvas 2Dレンダラー
@@ -89,28 +89,46 @@ export function drawFirstPersonWeapon(ctx, state) {
   ctx.restore();
 }
 
-// --- 共通ヘルパー：装填中の圧縮弾／標準弾チップ ---
+// --- 共通ヘルパー：装填中の弾丸／コア弾チップ ---
 function drawLoadedAmmoKnob(ctx, x, y, ammo, weapon, scale = 1) {
-  const isCompressed = Boolean(ammo && ammo.isCompressed);
-  const vc = ammo && ammo.visualColors ? ammo.visualColors : null;
-  const r = (isCompressed ? 6.2 : 5.0) * scale;
+  const c = ammo && ammo.colors ? ammo.colors : weapon.colors;
+  const shape = ammo ? ammo.shape : 'cork';
+  const r = (shape === 'singularity_orb' || shape === 'tungsten_ap' ? 6.0 : 5.2) * scale;
 
   ctx.save();
   ctx.translate(x, y);
-  if (isCompressed && vc && vc.glow) {
-    ctx.shadowColor = vc.glow;
-    ctx.shadowBlur = 7;
+  if (ammo && ammo.tier >= 3 && c.glow) {
+    ctx.shadowColor = c.glow;
+    ctx.shadowBlur = 8;
   }
+
+  if (shape === 'singularity_orb') {
+    ctx.strokeStyle = c.accent;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.45, r * 0.55, 0.35, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#090612';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = c.glow;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
   const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 0.8, 0, 0, r);
-  g.addColorStop(0, isCompressed && vc ? vc.coreLight : weapon.colors.glow);
-  g.addColorStop(0.65, isCompressed && vc ? vc.coreMid : weapon.colors.accent);
-  g.addColorStop(1, isCompressed && vc ? vc.coreDark : weapon.colors.secondary);
+  g.addColorStop(0, c.accent || c.glow);
+  g.addColorStop(0.6, c.primary);
+  g.addColorStop(1, c.secondary);
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = isCompressed && vc ? vc.stroke : 'rgba(20, 12, 8, 0.7)';
-  ctx.lineWidth = isCompressed ? 1.2 : 0.9;
+  ctx.strokeStyle = 'rgba(20, 12, 8, 0.72)';
+  ctx.lineWidth = 0.95;
   ctx.stroke();
   ctx.restore();
 }
@@ -215,8 +233,8 @@ function drawFpAirRifle(ctx, r) {
   ctx.arc(0, topY - 5, 5.5, 0, Math.PI * 2);
   ctx.stroke();
 
-  if (r.reloadProgress >= 1 && r.ammo && r.ammo.isCompressed) {
-    drawLoadedAmmoKnob(ctx, 0, topY - 2, r.ammo, r.weapon, 0.9);
+  if (r.reloadProgress >= 1 && r.ammo && r.ammo.tier >= 2) {
+    drawLoadedAmmoKnob(ctx, 0, topY - 2, r.ammo, r.weapon, 0.72);
   }
   drawMuzzleFlash(ctx, 0, topY - 8, r.recoil, '255, 214, 130', 12);
 
@@ -285,8 +303,8 @@ function drawFpAmrSniper(ctx, r) {
   ctx.fillStyle = 'rgba(130, 220, 255, 0.35)';
   ctx.fill();
 
-  if (r.reloadProgress >= 1 && r.ammo && r.ammo.isCompressed) {
-    drawLoadedAmmoKnob(ctx, 0, topY - 4, r.ammo, r.weapon, 1.0);
+  if (r.reloadProgress >= 1 && r.ammo && r.ammo.tier >= 2) {
+    drawLoadedAmmoKnob(ctx, 0, topY - 4, r.ammo, r.weapon, 0.78);
   }
   drawMuzzleFlash(ctx, 0, topY - 10, r.recoil, '255, 210, 90', 16);
 
@@ -572,48 +590,47 @@ function drawFpBallista(ctx, r) {
 }
 
 function drawLoadedArrowOnBow(ctx, x, tailY, tipY, ammo, weapon, drawCharge, scale) {
-  const isCompressed = Boolean(ammo && ammo.isCompressed);
+  const c = ammo && ammo.colors ? ammo.colors : weapon.colors;
+  const shape = ammo ? ammo.shape : 'bamboo_arrow';
+  const isSpear = shape === 'spear_bolt';
+  const isCarbon = shape === 'carbon_arrow';
+  const s = scale * (isSpear ? 1.18 : 1.0);
 
-  // 矢軸
-  ctx.strokeStyle = '#dce7f2';
-  ctx.lineWidth = 2.6 * scale;
+  // 矢軸（装備中の矢素材を反映）
+  ctx.strokeStyle = isCarbon ? '#2e3845' : c.primary || '#dce7f2';
+  ctx.lineWidth = (isSpear ? 3.5 : 2.5) * scale;
   ctx.beginPath();
   ctx.moveTo(x, tailY);
   ctx.lineTo(x, tipY);
   ctx.stroke();
 
   // 矢羽根
-  ctx.fillStyle = weapon.colors.accent;
+  ctx.fillStyle = c.accent || weapon.colors.accent;
   ctx.beginPath();
   ctx.moveTo(x, tailY - 2);
-  ctx.lineTo(x - 6 * scale, tailY + 5);
+  ctx.lineTo(x - 6.5 * s, tailY + 5);
   ctx.lineTo(x, tailY - 12);
-  ctx.lineTo(x + 6 * scale, tailY + 5);
+  ctx.lineTo(x + 6.5 * s, tailY + 5);
   ctx.closePath();
   ctx.fill();
 
-  // 矢じり（圧縮弾なら圧縮スクラップ塊を巻き付けた特大改造矢じり！）
-  if (isCompressed) {
-    drawLoadedAmmoKnob(ctx, x, tipY + 4, ammo, weapon, 1.05 * scale);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(x, tipY - 8 * scale);
-    ctx.lineTo(x + 4 * scale, tipY + 1);
-    ctx.lineTo(x - 4 * scale, tipY + 1);
-    ctx.closePath();
-    ctx.fill();
-  } else {
-    ctx.fillStyle = '#e8f4ff';
-    ctx.beginPath();
-    ctx.moveTo(x, tipY - 9 * scale);
-    ctx.lineTo(x + 4.8 * scale, tipY + 2);
-    ctx.lineTo(x - 4.8 * scale, tipY + 2);
-    ctx.closePath();
-    ctx.fill();
+  // 矢じり（竹矢／鉄ボルト／カーボン矢／破城大槍で見た目が変わる）
+  ctx.save();
+  if (isCarbon || isSpear) {
+    ctx.shadowColor = c.glow;
+    ctx.shadowBlur = 7;
   }
+  ctx.fillStyle = isSpear ? '#ffd866' : isCarbon ? '#a8ffd8' : shape === 'bolt' ? '#d8e6f5' : '#e8dcad';
+  ctx.beginPath();
+  ctx.moveTo(x, tipY - (isSpear ? 13 : 9) * s);
+  ctx.lineTo(x + (isSpear ? 6.2 : 4.8) * s, tipY + 2);
+  ctx.lineTo(x - (isSpear ? 6.2 : 4.8) * s, tipY + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 
   if (drawCharge > 0.65) {
-    drawSparkleTip(ctx, x, tipY - 8 * scale, weapon.colors.glow, drawCharge);
+    drawSparkleTip(ctx, x, tipY - 9 * s, c.glow || weapon.colors.glow, drawCharge);
   }
 }
 
@@ -804,48 +821,39 @@ function drawFpGravitySling(ctx, r) {
     ctx.restore();
   });
 
-  // 中心の特異点コア（または圧縮オーブ）
+  // 中心の装填コア弾
   if (r.reloadProgress >= 1) {
-    if (r.ammo && r.ammo.isCompressed) {
-      drawLoadedAmmoKnob(ctx, 0, cy, r.ammo, r.weapon, 1.18);
-    } else {
-      ctx.save();
-      ctx.shadowColor = '#9e6bff';
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = '#090612';
-      ctx.beginPath();
-      ctx.arc(0, cy, 8 + r.drawCharge * 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffd866';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.restore();
-    }
+    drawLoadedAmmoKnob(ctx, 0, cy, r.ammo, r.weapon, 1.2 + r.drawCharge * 0.25);
   }
   drawMuzzleFlash(ctx, 0, cy, r.recoil, '182, 130, 255', 20);
 }
 
-// ==================== 2. 飛翔中の弾描画（武器標準弾 ＋ 圧縮弾融合） ====================
+// ==================== 2. 飛翔中の弾描画（銃弾・矢・異次元コア弾 12種） ====================
 export function drawWeaponProjectile(ctx, bullet) {
   const t = Math.min(1, bullet.elapsed / Math.max(0.01, bullet.flightTime));
   const trail = bullet.trail;
   const weapon = bullet.weaponSpec;
   const ammo = bullet.ammoSpec;
-  const isCompressed = Boolean(ammo && ammo.isCompressed);
-  const vc = ammo && ammo.visualColors ? ammo.visualColors : null;
+  const ac = ammo && ammo.colors ? ammo.colors : weapon ? weapon.colors : null;
+  const shape = ammo && ammo.shape ? ammo.shape : weapon ? weapon.ammoShape : 'cork';
 
   // 1. 軌跡トレイル
   if (trail.length >= 2) {
     ctx.save();
     ctx.lineCap = 'round';
-    const trailColor = isCompressed && vc ? vc.trail : weapon ? weapon.colors.trail : 'rgba(255,250,240,0.56)';
-    const baseW = isCompressed ? 7.6 : weapon && weapon.id === 'railgun' ? 8.2 : 5.4;
+    const trailColor = ac && ac.trail ? ac.trail : 'rgba(255,250,240,0.56)';
+    const baseW =
+      shape === 'tungsten_ap' || shape === 'spear_bolt' || shape === 'singularity_orb'
+        ? 7.8
+        : shape === 'plasma_orb' || shape === 'carbon_arrow'
+          ? 6.6
+          : 5.2;
 
     for (let i = 1; i < trail.length; i++) {
       const p0 = trail[i - 1];
       const p1 = trail[i];
       const ratio = i / trail.length;
-      ctx.globalAlpha = ratio * (isCompressed ? 0.86 : 0.72);
+      ctx.globalAlpha = ratio * 0.78;
       ctx.strokeStyle = trailColor;
       ctx.lineWidth = Math.max(1.0, (1 - t * 0.5) * ratio * baseW);
       ctx.beginPath();
@@ -856,7 +864,7 @@ export function drawWeaponProjectile(ctx, bullet) {
     ctx.restore();
   }
 
-  // 進行角度（矢・槍の回転向け）
+  // 進行角度（矢・徹甲弾の回転向け）
   let heading = -Math.PI * 0.5;
   if (trail.length >= 2) {
     const prev = trail[trail.length - 2];
@@ -864,20 +872,31 @@ export function drawWeaponProjectile(ctx, bullet) {
   }
 
   const scale = 1 - t * 0.52;
-  const route = weapon ? weapon.route : 'firearm';
-  const shape = weapon ? weapon.ammoShape : 'cork';
+  const isSlingshot = weapon && weapon.id === 'slingshot';
 
   ctx.save();
   ctx.translate(bullet.x, bullet.y);
 
-  // === 弓・ボウガン系（矢・ボルト・大槍 ＋ 圧縮塊巻き付け改造矢） ===
-  if (route === 'bow' && shape !== 'pebble') {
+  // === 弓の矢・ボルト（竹矢・鉄ボルト・カーボン矢・破城大槍） ===
+  if (
+    (shape === 'bamboo_arrow' && !isSlingshot) ||
+    shape === 'bolt' ||
+    shape === 'carbon_arrow' ||
+    shape === 'spear_bolt'
+  ) {
     ctx.rotate(heading + Math.PI * 0.5);
-    const len = (shape === 'spear_bolt' ? 30 : 22) * scale;
-    const shaftW = (shape === 'spear_bolt' ? 3.4 : 2.1) * scale;
+    const isSpear = shape === 'spear_bolt';
+    const isCarbon = shape === 'carbon_arrow';
+    const len = (isSpear ? 32 : isCarbon ? 26 : 22) * scale;
+    const shaftW = (isSpear ? 3.5 : 2.2) * scale;
+
+    if (isCarbon || isSpear) {
+      ctx.shadowColor = ac ? ac.glow : '#ffffff';
+      ctx.shadowBlur = 8;
+    }
 
     // 矢軸
-    ctx.strokeStyle = '#eef5ff';
+    ctx.strokeStyle = isCarbon ? '#2e3845' : ac ? ac.primary : '#eef5ff';
     ctx.lineWidth = Math.max(1.2, shaftW);
     ctx.beginPath();
     ctx.moveTo(0, len * 0.55);
@@ -885,95 +904,87 @@ export function drawWeaponProjectile(ctx, bullet) {
     ctx.stroke();
 
     // 矢羽根
-    ctx.fillStyle = weapon.colors.accent;
+    ctx.fillStyle = ac ? ac.accent : '#ffd479';
     ctx.beginPath();
     ctx.moveTo(0, len * 0.55);
-    ctx.lineTo(-5 * scale, len * 0.78);
-    ctx.lineTo(0, len * 0.25);
-    ctx.lineTo(5 * scale, len * 0.78);
+    ctx.lineTo(-5.5 * scale, len * 0.78);
+    ctx.lineTo(0, len * 0.24);
+    ctx.lineTo(5.5 * scale, len * 0.78);
     ctx.closePath();
     ctx.fill();
 
-    // 先端（圧縮弾なら矢じりに圧縮塊を巻き付けた改造矢！）
-    if (isCompressed && vc) {
-      const r = 6.2 * scale;
-      if (vc.glow) {
-        ctx.shadowColor = vc.glow;
-        ctx.shadowBlur = 8;
-      }
-      ctx.fillStyle = vc.coreMid;
-      ctx.beginPath();
-      ctx.arc(0, -len * 0.28, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = vc.stroke;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = '#ffffff';
+    // 矢じり
+    ctx.fillStyle = isSpear ? '#ffd866' : isCarbon ? '#a8ffd8' : shape === 'bolt' ? '#e8f4ff' : '#f0e2b6';
     ctx.beginPath();
-    ctx.moveTo(0, -len * 0.72);
-    ctx.lineTo(4.2 * scale, -len * 0.34);
-    ctx.lineTo(-4.2 * scale, -len * 0.34);
+    ctx.moveTo(0, -len * (isSpear ? 0.8 : 0.72));
+    ctx.lineTo((isSpear ? 5.6 : 4.2) * scale, -len * 0.34);
+    ctx.lineTo(-(isSpear ? 5.6 : 4.2) * scale, -len * 0.34);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
     return;
   }
 
-  // === 異次元系：エネルギー殻オーブ（圧縮弾なら内部にスクラップ塊を内包！） ===
-  if (route === 'exotic' && shape !== 'iron_ball') {
-    const r = (isCompressed ? 9.4 : 7.8) * scale;
-    ctx.shadowColor = weapon.colors.glow;
+  // === 異次元コア弾（マナ結晶・プラズマ球・黒穴コア） ===
+  if (shape === 'mana_orb' || shape === 'plasma_orb' || shape === 'singularity_orb') {
+    const r = (shape === 'singularity_orb' ? 9.2 : 8.0) * scale;
+    ctx.shadowColor = ac ? ac.glow : '#c07bff';
     ctx.shadowBlur = 12;
 
     if (shape === 'singularity_orb') {
-      // 重力特異点弾：歪みリングを纏う黒い光球
       ctx.strokeStyle = '#ffd866';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.ellipse(0, 0, r * 1.65, r * 0.65, bullet.elapsed * 16, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, r * 1.7, r * 0.65, bullet.elapsed * 16, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = isCompressed && vc ? vc.coreDark : '#0b0618';
+      ctx.fillStyle = '#090514';
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = isCompressed && vc ? vc.stroke : '#b68aff';
+      ctx.strokeStyle = '#b68aff';
       ctx.lineWidth = 1.4;
       ctx.stroke();
+    } else if (shape === 'mana_orb') {
+      // 回転する菱形マナ結晶
+      ctx.rotate(bullet.elapsed * 14);
+      ctx.fillStyle = ac.primary;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.35);
+      ctx.lineTo(r * 0.9, 0);
+      ctx.lineTo(0, r * 1.35);
+      ctx.lineTo(-r * 0.9, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
     } else {
-      // マナ弾／プラズマ球（＋圧縮殻融合）
-      ctx.fillStyle = isCompressed && vc ? vc.coreMid : weapon.colors.accent;
+      // プラズマ球
+      ctx.fillStyle = ac.primary;
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.56, 0, Math.PI * 2);
       ctx.fill();
-      if (isCompressed && vc) {
-        ctx.strokeStyle = vc.stroke;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2);
-        ctx.stroke();
-      }
     }
     ctx.restore();
     return;
   }
 
-  // === 重火器系 / 小石 / 鉄球（＋圧縮スラッグ融合） ===
-  if (shape === 'rail_slug' || shape === 'rifle_round') {
+  // === タングステン徹甲弾（尖頭スラッグ） ===
+  if (shape === 'tungsten_ap') {
     ctx.rotate(heading + Math.PI * 0.5);
-    const rw = (isCompressed ? 5.6 : 4.0) * scale;
-    const rh = (shape === 'rail_slug' ? 16 : 12) * scale;
-    ctx.shadowColor = isCompressed && vc && vc.glow ? vc.glow : weapon.colors.glow;
-    ctx.shadowBlur = shape === 'rail_slug' ? 12 : 6;
-    ctx.fillStyle = isCompressed && vc ? vc.coreMid : weapon.colors.accent;
+    const rw = 4.6 * scale;
+    const rh = 16 * scale;
+    ctx.shadowColor = ac ? ac.glow : '#9bf3ff';
+    ctx.shadowBlur = 11;
+    ctx.fillStyle = ac ? ac.accent : '#5ce8ff';
     ctx.beginPath();
-    ctx.moveTo(0, -rh * 0.7);
+    ctx.moveTo(0, -rh * 0.72);
     ctx.lineTo(rw, rh * 0.45);
     ctx.lineTo(-rw, rh * 0.45);
     ctx.closePath();
@@ -985,26 +996,18 @@ export function drawWeaponProjectile(ctx, bullet) {
     return;
   }
 
-  // 標準丸弾（コルク・ペレット・小石・鉄球・圧縮塊）
-  const baseR = ammo ? ammo.radius : 7.6;
+  // === 丸弾（コルク栓・硬化ゴム弾・重金属ビー玉・竹の丸玉・小型鉄球） ===
+  const baseR = shape === 'lead_marble' || shape === 'iron_ball' ? 8.2 : 7.6;
   const radius = baseR * scale;
   const grad = ctx.createRadialGradient(-radius * 0.28, -radius * 0.28, 0.8, 0, 0, radius);
-  if (isCompressed && vc) {
-    grad.addColorStop(0, vc.coreLight);
-    grad.addColorStop(0.62, vc.coreMid);
-    grad.addColorStop(1, vc.coreDark);
-    if (vc.glow) {
-      ctx.shadowColor = vc.glow;
+  if (ac) {
+    grad.addColorStop(0, ac.accent);
+    grad.addColorStop(0.58, ac.primary);
+    grad.addColorStop(1, ac.secondary);
+    if (ammo && ammo.tier >= 3 && ac.glow) {
+      ctx.shadowColor = ac.glow;
       ctx.shadowBlur = 8;
     }
-  } else if (shape === 'iron_ball' || shape === 'pellet') {
-    grad.addColorStop(0, '#eef4fa');
-    grad.addColorStop(0.55, '#7e8c9c');
-    grad.addColorStop(1, '#2a323b');
-  } else if (shape === 'pebble') {
-    grad.addColorStop(0, '#e3fbff');
-    grad.addColorStop(0.55, '#59c79e');
-    grad.addColorStop(1, '#1c5e4a');
   } else {
     grad.addColorStop(0, '#f3cca0');
     grad.addColorStop(0.62, '#c98e52');
@@ -1015,8 +1018,8 @@ export function drawWeaponProjectile(ctx, bullet) {
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = isCompressed && vc ? vc.stroke : 'rgba(40, 24, 14, 0.8)';
-  ctx.lineWidth = isCompressed ? 1.1 : 0.85;
+  ctx.strokeStyle = 'rgba(40, 24, 14, 0.8)';
+  ctx.lineWidth = 0.9;
   ctx.stroke();
   ctx.restore();
 }
@@ -1352,3 +1355,342 @@ function drawWeaponSideArt(ctx, weapon) {
       break;
   }
 }
+
+// ==================== 4. ショップ用 弾丸・矢・異次元コア弾プレビュー描画 ====================
+export function drawAmmoPreview(canvas, ammo, { silhouette = false } = {}) {
+  if (!canvas || !ammo) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth || 88;
+  const h = canvas.clientHeight || 54;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.scale(dpr, dpr);
+
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#1b1526');
+  bg.addColorStop(1, '#100b16');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const glow = ctx.createRadialGradient(w * 0.5, h * 0.52, 4, w * 0.5, h * 0.52, w * 0.48);
+  glow.addColorStop(0, silhouette ? 'rgba(255, 212, 121, 0.24)' : `${ammo.colors.accent}36`);
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+
+  if (silhouette) {
+    const off = document.createElement('canvas');
+    off.width = canvas.width;
+    off.height = canvas.height;
+    const octx = off.getContext('2d');
+    octx.scale(dpr, dpr);
+    octx.translate(w * 0.5, h * 0.52);
+    drawAmmoSideArt(octx, ammo);
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.globalCompositeOperation = 'source-atop';
+    octx.fillStyle = '#0c0713';
+    octx.fillRect(0, 0, off.width, off.height);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(255, 212, 121, 0.42)';
+    ctx.shadowBlur = 4;
+    ctx.drawImage(off, 0, 0, w, h);
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(255, 224, 150, 0.85)';
+    ctx.font = '900 17px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 4;
+    ctx.fillText('?', w * 0.5, h * 0.53);
+  } else {
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.52);
+    drawAmmoSideArt(ctx, ammo);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawAmmoSideArt(ctx, ammo) {
+  const c = ammo.colors;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  switch (ammo.id) {
+    case 'cork_plug': {
+      // 台形コルク栓
+      ctx.fillStyle = c.primary;
+      ctx.beginPath();
+      ctx.moveTo(-14, -10);
+      ctx.lineTo(14, -13);
+      ctx.lineTo(14, 13);
+      ctx.lineTo(-14, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = c.accent;
+      ctx.fillRect(-10, -7, 20, 4);
+      ctx.strokeStyle = c.secondary;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      break;
+    }
+
+    case 'rubber_slug': {
+      // 硬化ゴム弾（溝つき黒ゴム＋橙ストライプ）
+      ctx.fillStyle = c.primary;
+      ctx.beginPath();
+      ctx.roundRect(-18, -11, 30, 22, 6);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(12, 0, 11, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.fill();
+      ctx.fillStyle = c.accent;
+      ctx.fillRect(-10, -10, 6, 20);
+      break;
+    }
+
+    case 'lead_marble': {
+      // 重金属ビー玉（メタリック光沢球）
+      const g = ctx.createRadialGradient(-6, -6, 2, 0, 0, 16);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.35, c.accent);
+      g.addColorStop(0.75, c.primary);
+      g.addColorStop(1, c.secondary);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'tungsten_ap': {
+      // タングステン徹甲弾（青白発光ライン付き尖頭弾）
+      ctx.fillStyle = c.primary;
+      ctx.beginPath();
+      ctx.moveTo(-26, -8);
+      ctx.lineTo(6, -9);
+      ctx.lineTo(28, 0);
+      ctx.lineTo(6, 9);
+      ctx.lineTo(-26, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowColor = c.glow;
+      ctx.shadowBlur = 9;
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-20, 0);
+      ctx.lineTo(22, 0);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      break;
+    }
+
+    case 'bamboo_arrow': {
+      // 竹の丸矢
+      ctx.strokeStyle = c.primary;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-28, 0);
+      ctx.lineTo(20, 0);
+      ctx.stroke();
+      // 節
+      ctx.strokeStyle = c.secondary;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -3);
+      ctx.lineTo(-6, 3);
+      ctx.moveTo(8, -3);
+      ctx.lineTo(8, 3);
+      ctx.stroke();
+      // 羽根と丸先
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.moveTo(-28, 0);
+      ctx.lineTo(-34, -8);
+      ctx.lineTo(-18, -6);
+      ctx.lineTo(-18, 6);
+      ctx.lineTo(-34, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(22, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'iron_bolt': {
+      // 鉄鏃ボルト
+      ctx.strokeStyle = c.primary;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-26, 0);
+      ctx.lineTo(16, 0);
+      ctx.stroke();
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.moveTo(-26, 0);
+      ctx.lineTo(-32, -9);
+      ctx.lineTo(-14, -5);
+      ctx.lineTo(-14, 5);
+      ctx.lineTo(-32, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e8f4ff';
+      ctx.beginPath();
+      ctx.moveTo(30, 0);
+      ctx.lineTo(13, -8);
+      ctx.lineTo(16, 0);
+      ctx.lineTo(13, 8);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+
+    case 'carbon_fletch': {
+      // 羽根付きカーボン矢（エメラルド発光羽根）
+      ctx.strokeStyle = '#313c4a';
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(-28, 0);
+      ctx.lineTo(18, 0);
+      ctx.stroke();
+      ctx.shadowColor = c.glow;
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.moveTo(-28, 0);
+      ctx.lineTo(-34, -10);
+      ctx.lineTo(-12, -5);
+      ctx.lineTo(-12, 5);
+      ctx.lineTo(-34, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#b8ffdf';
+      ctx.beginPath();
+      ctx.moveTo(32, 0);
+      ctx.lineTo(14, -7);
+      ctx.lineTo(17, 0);
+      ctx.lineTo(14, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      break;
+    }
+
+    case 'siege_spear': {
+      // 重装破城スピア矢（極太柄＋金色大槍頭）
+      ctx.strokeStyle = c.primary;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(-30, 0);
+      ctx.lineTo(10, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#c45b2c';
+      ctx.beginPath();
+      ctx.moveTo(-30, 0);
+      ctx.lineTo(-35, -11);
+      ctx.lineTo(-15, -6);
+      ctx.lineTo(-15, 6);
+      ctx.lineTo(-35, 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowColor = c.glow;
+      ctx.shadowBlur = 9;
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.moveTo(34, 0);
+      ctx.lineTo(8, -11);
+      ctx.lineTo(14, 0);
+      ctx.lineTo(8, 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      break;
+    }
+
+    case 'iron_orb': {
+      // 小型鉄球
+      const g = ctx.createRadialGradient(-5, -5, 2, 0, 0, 15);
+      g.addColorStop(0, '#eef5fc');
+      g.addColorStop(0.55, c.primary);
+      g.addColorStop(1, c.secondary);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'mana_crystal': {
+      // 凝縮マナ結晶弾
+      ctx.shadowColor = c.glow;
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = c.primary;
+      ctx.beginPath();
+      ctx.moveTo(0, -17);
+      ctx.lineTo(13, 0);
+      ctx.lineTo(0, 17);
+      ctx.lineTo(-13, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      break;
+    }
+
+    case 'alchemy_plasma': {
+      // プラズマ球＋エネルギー軌道
+      ctx.shadowColor = c.glow;
+      ctx.shadowBlur = 12;
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 22, 8, 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 22, 8, -0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = c.primary;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      break;
+    }
+
+    case 'void_core': {
+      // 黒穴コア弾（重力リング＋漆黒コア）
+      ctx.shadowColor = c.glow;
+      ctx.shadowBlur = 12;
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 24, 9, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#070410';
+      ctx.beginPath();
+      ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#c494ff';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      break;
+    }
+  }
+}
+

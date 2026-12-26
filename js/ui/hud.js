@@ -1,8 +1,9 @@
 /**
- * ポイント数値フォーマット・装備中武器バッジ・装填中の弾スペックHUD・回収ピットUI管理
+ * ポイント数値フォーマット・装備中武器バッジ・装備中弾/矢バッジ・装填ゲージHUD管理
  */
 
-import { WEAPON_ROUTES } from '../config/weapons.js?v=3.0';
+import { AMMO_ROUTE_LABELS } from '../config/ammo.js?v=4.0';
+import { WEAPON_ROUTES } from '../config/weapons.js?v=4.0';
 
 const ROUTE_ICON_MAP = Object.fromEntries(WEAPON_ROUTES.map((r) => [r.id, r.icon]));
 
@@ -26,18 +27,15 @@ export class HudController {
   constructor({
     pointsEl,
     ammoLabelEl,
-    ammoHudBoxEl,
-    ammoHudNameEl,
-    ammoHudMetaEl,
-    ammoHudStatusEl,
+    ammoBadgeBtnEl,
+    ammoBadgeIconEl,
+    ammoBadgeNameEl,
+    ammoBadgeMetaEl,
+    ammoBadgeSwitchEl,
     weaponBadgeBtnEl,
     weaponBadgeIconEl,
     weaponBadgeNameEl,
     weaponBadgeSwitchEl,
-    pitSlotsEl,
-    pitCountEl,
-    sellBtnEl,
-    compressBtnEl,
     reloadFillEl,
     reloadStatusEl,
     fireBtnEl,
@@ -49,18 +47,15 @@ export class HudController {
   }) {
     this.pointsEl = pointsEl;
     this.ammoLabelEl = ammoLabelEl;
-    this.ammoHudBoxEl = ammoHudBoxEl;
-    this.ammoHudNameEl = ammoHudNameEl;
-    this.ammoHudMetaEl = ammoHudMetaEl;
-    this.ammoHudStatusEl = ammoHudStatusEl;
+    this.ammoBadgeBtnEl = ammoBadgeBtnEl;
+    this.ammoBadgeIconEl = ammoBadgeIconEl;
+    this.ammoBadgeNameEl = ammoBadgeNameEl;
+    this.ammoBadgeMetaEl = ammoBadgeMetaEl;
+    this.ammoBadgeSwitchEl = ammoBadgeSwitchEl;
     this.weaponBadgeBtnEl = weaponBadgeBtnEl;
     this.weaponBadgeIconEl = weaponBadgeIconEl;
     this.weaponBadgeNameEl = weaponBadgeNameEl;
     this.weaponBadgeSwitchEl = weaponBadgeSwitchEl;
-    this.pitSlotsEl = pitSlotsEl;
-    this.pitCountEl = pitCountEl;
-    this.sellBtnEl = sellBtnEl;
-    this.compressBtnEl = compressBtnEl;
     this.reloadFillEl = reloadFillEl;
     this.reloadStatusEl = reloadStatusEl;
     this.fireBtnEl = fireBtnEl;
@@ -95,90 +90,38 @@ export class HudController {
   }
 
   /**
-   * 装備中武器バッジ（アイコン・名前・クイック持ち替え表示）を更新
+   * 装備中武器バッジ（右横）と装填中弾・矢バッジ（左横）を同期更新
    */
-  updateEquippedWeapon(weapon, unlockedCount = 1) {
-    if (!weapon) return;
-    if (this.weaponBadgeIconEl) {
-      this.weaponBadgeIconEl.textContent = ROUTE_ICON_MAP[weapon.route] || '🔫';
-    }
-    if (this.weaponBadgeNameEl) {
-      this.weaponBadgeNameEl.textContent = weapon.shortName;
-    }
-    if (this.weaponBadgeSwitchEl) {
-      this.weaponBadgeSwitchEl.textContent = unlockedCount > 1 ? '⇄' : 'ショップ';
-    }
-  }
-
-  /**
-   * 銃の左横HUDに装填中の弾（標準弾or圧縮弾・質量・材質・予測飛距離ステータス）を表示する
-   */
-  updateAmmoHud(ammo, ballistics, weapon) {
-    const stdName = weapon ? weapon.ammoName : 'コルク栓';
-    if (this.ammoLabelEl) {
-      this.ammoLabelEl.textContent = ammo.isCompressed ? '圧縮弾' : weapon ? weapon.shortName : 'コルク';
-      this.ammoLabelEl.classList.toggle('is-compressed', Boolean(ammo.isCompressed));
-    }
-    if (!this.ammoHudBoxEl) return;
-
-    this.ammoHudBoxEl.classList.toggle('compressed', Boolean(ammo.isCompressed));
-    this.ammoHudNameEl.textContent = ammo.isCompressed
-      ? `${ammo.name} [${ammo.materialSummary}]`
-      : stdName;
-
-    const traits = [];
-    if (ammo.isCompressed) {
-      if (ammo.spinBonus > 1.08) traits.push('スピン');
-      if (ammo.glassShock > 0) traits.push('飛散');
-      if (ammo.pierceCount > 0) traits.push('貫通');
-    } else if (weapon && weapon.drawPowerBonus > 0) {
-      traits.push('引き絞り');
-    }
-    const traitSuffix = traits.length > 0 ? ` ・${traits.join('/')}` : '';
-    const totalMul = weapon ? weapon.powerMul * ammo.powerMultiplier : ammo.powerMultiplier;
-    this.ammoHudMetaEl.textContent = `${ammo.totalMass.toFixed(1)}kg ×${totalMul.toFixed(1)}${traitSuffix}`;
-
-    this.ammoHudStatusEl.textContent = ballistics.statusLabel;
-    this.ammoHudStatusEl.className = `ammo-status-pill status-${ballistics.status}`;
-  }
-
-  updatePit({ items, pitCapacity, totalSellPt, pressCapacity, hasCompressedAmmo }) {
-    if (!this.pitSlotsEl) return;
-
-    this.pitCountEl.textContent = `${items.length}/${pitCapacity}`;
-    this.pitCountEl.classList.toggle('full', items.length >= pitCapacity);
-
-    if (items.length === 0) {
-      this.pitSlotsEl.innerHTML = '<span class="pit-empty-text">落ちた景品がここに溜まります</span>';
-    } else {
-      const chips = items
-        .map((it) => {
-          const matClass = `mat-${it.materialGroup || 'paper_wood'}`;
-          const hasBonus = it.bonusTags && it.bonusTags.length > 0;
-          return `<span class="pit-chip ${matClass}${hasBonus ? ' has-bonus' : ''}" style="background:${it.color};border-color:${it.accent}" title="${it.name} (${it.sellPt}Pt)">${it.shortName}</span>`;
-        })
-        .join('');
-      this.pitSlotsEl.innerHTML = chips;
+  updateLoadoutBadges({ weapon, ammo, totalPowerMul, unlockedWeaponCount, unlockedRouteAmmoCount }) {
+    if (weapon) {
+      if (this.weaponBadgeIconEl) {
+        this.weaponBadgeIconEl.textContent = ROUTE_ICON_MAP[weapon.route] || '🔫';
+      }
+      if (this.weaponBadgeNameEl) {
+        this.weaponBadgeNameEl.textContent = weapon.shortName;
+      }
+      if (this.weaponBadgeSwitchEl) {
+        this.weaponBadgeSwitchEl.textContent = unlockedWeaponCount > 1 ? '⇄' : '強化';
+      }
     }
 
-    const hasItems = items.length > 0;
-    this.sellBtnEl.disabled = !hasItems;
-    this.sellBtnEl.textContent = hasItems
-      ? `💰 売却 +${formatPoints(totalSellPt)}`
-      : '💰 売却';
-    this.sellBtnEl.classList.toggle('ready', hasItems);
-
-    const canCompress = hasItems && !hasCompressedAmmo;
-    this.compressBtnEl.disabled = !canCompress;
-    if (hasCompressedAmmo) {
-      this.compressBtnEl.textContent = '🗜️ 装填済';
-      this.compressBtnEl.classList.remove('ready');
-      this.compressBtnEl.classList.add('loaded');
-    } else {
-      const takeCount = Math.min(items.length, pressCapacity);
-      this.compressBtnEl.textContent = hasItems ? `🗜️ 圧縮(${takeCount})` : '🗜️ 圧縮';
-      this.compressBtnEl.classList.toggle('ready', canCompress);
-      this.compressBtnEl.classList.remove('loaded');
+    if (ammo) {
+      const rLabel = AMMO_ROUTE_LABELS[ammo.route] || AMMO_ROUTE_LABELS.firearm;
+      if (this.ammoLabelEl) {
+        this.ammoLabelEl.textContent = ammo.shortName;
+      }
+      if (this.ammoBadgeIconEl) {
+        this.ammoBadgeIconEl.textContent = rLabel.icon;
+      }
+      if (this.ammoBadgeNameEl) {
+        this.ammoBadgeNameEl.textContent = ammo.shortName;
+      }
+      if (this.ammoBadgeMetaEl) {
+        this.ammoBadgeMetaEl.textContent = `威力×${(totalPowerMul || 1).toFixed(1)}`;
+      }
+      if (this.ammoBadgeSwitchEl) {
+        this.ammoBadgeSwitchEl.textContent = unlockedRouteAmmoCount > 1 ? '⇄' : '強化';
+      }
     }
   }
 

@@ -3,7 +3,7 @@ import {
   INITIAL_SHELF_LAYOUT,
   PRIZE_CATALOG,
   STAGE_CONFIG,
-} from '../config/prizes.js?v=3.0';
+} from '../config/prizes.js?v=4.0';
 
 const SLIDE_GRAVITY = 6.6;
 const BASE_ANGULAR_IMPULSE = 1.18;
@@ -165,12 +165,17 @@ export function createBullet(aimX, aimY, muzzleX, muzzleY, bulletOptions) {
   const lowerY = STAGE_CONFIG.shelves[1].frontY - 22;
   const tShelf = Math.max(0, Math.min(1, (aimY - upperY) / Math.max(1, lowerY - upperY)));
   const weapon = bulletOptions.weaponSpec || null;
-  const speedMul = weapon && weapon.flightSpeedMul ? weapon.flightSpeedMul : 1.0;
-  const flightTime = Math.max(0.075, (0.176 - tShelf * 0.032) / speedMul);
-  const ammo = bulletOptions.ammoSpec;
+  const ammo = bulletOptions.ammoSpec || null;
+  const speedMul =
+    bulletOptions.flightSpeedMul ||
+    ((weapon && weapon.flightSpeedMul ? weapon.flightSpeedMul : 1.0) *
+      (ammo && ammo.flightSpeedMul ? ammo.flightSpeedMul : 1.0));
+  const flightTime = Math.max(0.072, (0.176 - tShelf * 0.032) / speedMul);
   const totalPierce =
-    (ammo && ammo.pierceCount ? ammo.pierceCount : 0) +
-    (weapon && weapon.pierceBonus ? weapon.pierceBonus : 0);
+    bulletOptions.pierceBonus != null
+      ? bulletOptions.pierceBonus
+      : (weapon && weapon.pierceBonus ? weapon.pierceBonus : 0) +
+        (ammo && ammo.pierceBonus ? ammo.pierceBonus : 0);
 
   return {
     startX: muzzleX,
@@ -185,10 +190,14 @@ export function createBullet(aimX, aimY, muzzleX, muzzleY, bulletOptions) {
     power: bulletOptions.power,
     ammoSpec: ammo,
     weaponSpec: weapon,
+    sweetZoneBonus: bulletOptions.sweetZoneBonus || 0,
+    spinBonus: bulletOptions.spinBonus || 1.0,
+    slideBonus: bulletOptions.slideBonus || 1.0,
+    shockStrength: bulletOptions.shockStrength || 0,
+    gravityPulse: bulletOptions.gravityPulse || 0,
     pierceRemaining: totalPierce,
     hitPrizeUids: new Set(),
     chainId: nextChainUid++,
-    glassShockTriggered: false,
     weaponEffectTriggered: false,
     trail: [{ x: muzzleX, y: muzzleY, alpha: 1 }],
     resolved: false,
@@ -197,7 +206,7 @@ export function createBullet(aimX, aimY, muzzleX, muzzleY, bulletOptions) {
 }
 
 /**
- * 景品への弾命中処理（第1段階の物理＋圧縮弾ブレンド＋武器固有特性）
+ * 景品への弾命中処理（第1段階の物理＋武器本体特性＋弾/矢/コア特性）
  */
 export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, allPrizes, world) {
   const { relX, relY, worldX, worldY } = hitInfo;
@@ -207,9 +216,9 @@ export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, 
   const bulletPower = bullet.power;
   const massEff = Math.pow(spec.mass, 0.85);
 
-  const sweetBonus = weapon && weapon.sweetZoneBonus ? weapon.sweetZoneBonus : 0;
-  const highLimit = Math.min(0.32, HIGH_SHOT_ZONE + sweetBonus);
-  const lowLimit = Math.max(0.68, LOW_SHOT_ZONE - sweetBonus);
+  const sweetBonus = bullet.sweetZoneBonus || 0;
+  const highLimit = Math.min(0.34, HIGH_SHOT_ZONE + sweetBonus);
+  const lowLimit = Math.max(0.66, LOW_SHOT_ZONE - sweetBonus);
 
   const comRelY = 1 - spec.comHeight;
   const isHighShot = relY <= highLimit;
@@ -257,16 +266,14 @@ export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, 
     prize.omegaZ += dOmegaZ;
   }
 
-  const weaponSlideBonus = weapon && weapon.slideBonus ? weapon.slideBonus : 1.0;
+  const slideBonus = bullet.slideBonus || 1.0;
   const slideRatio = isLowShot ? 0.92 : isHighShot ? 0.3 : 0.62;
   const dVz =
-    (BASE_SLIDE_IMPULSE * bulletPower * slideRatio * spec.slideScale * weaponSlideBonus) / massEff;
+    (BASE_SLIDE_IMPULSE * bulletPower * slideRatio * spec.slideScale * slideBonus) / massEff;
   prize.vz += dVz;
 
-  // === 横スピン強化（紙・木圧縮弾 ＋ 弓・ボウガン系統の横回転トルク） ===
-  const ammoSpin = ammo && ammo.isCompressed ? ammo.spinBonus || 1.0 : 1.0;
-  const weaponSpin = weapon && weapon.spinBonus ? weapon.spinBonus : 1.0;
-  const spinBonus = ammoSpin * weaponSpin;
+  // === 横スピン強化（弓・矢／硬化ゴム弾の横回転トルク） ===
+  const spinBonus = bullet.spinBonus || 1.0;
   const hasSpinBoost = spinBonus > 1.12;
   const sideThreshold = hasSpinBoost ? 0.1 : 0.26;
   const absRelX = Math.abs(relX);
@@ -319,54 +326,33 @@ export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, 
     inducedSideTip,
   });
 
-  // === ガラス圧縮弾の飛散ショック ===
-  if (ammo && ammo.isCompressed && ammo.glassShock > 0 && !bullet.glassShockTriggered) {
-    bullet.glassShockTriggered = true;
-    const affected = applyAreaShockwave(
-      allPrizes,
-      prize.uid,
-      worldX,
-      worldY,
-      130,
-      ammo.glassShock,
-      bullet.chainId
-    );
-    events.push({
-      type: 'glass_shock',
-      x: worldX,
-      y: worldY,
-      strength: ammo.glassShock,
-      affectedCount: affected,
-    });
-  }
-
-  // === 異次元・特殊武器の着弾固有効果（魔力波紋／プラズマ衝撃波／重力特異点パルス） ===
-  if (weapon && !bullet.weaponEffectTriggered) {
-    if (weapon.gravityPulse > 0) {
+  // === 武器＋弾/コアの着弾波動（魔力波紋／プラズマ衝撃波／重力特異点パルス） ===
+  if (!bullet.weaponEffectTriggered) {
+    if (bullet.gravityPulse > 0) {
       bullet.weaponEffectTriggered = true;
-      triggerGravityPullPhase(allPrizes, world, worldX, worldY, weapon.gravityPulse, bullet.chainId);
+      triggerGravityPullPhase(allPrizes, world, worldX, worldY, bullet.gravityPulse, bullet.chainId);
       events.push({
         type: 'gravity_pulse',
         x: worldX,
         y: worldY,
-        strength: weapon.gravityPulse,
+        strength: bullet.gravityPulse,
       });
-    } else if (weapon.shockStrength > 0) {
+    } else if (bullet.shockStrength > 0) {
       bullet.weaponEffectTriggered = true;
-      const radius = weapon.id === 'plasma_cannon' ? 165 : 138;
+      const radius = bullet.shockStrength >= 1.2 ? 168 : 138;
       const affected = applyAreaShockwave(
         allPrizes,
         prize.uid,
         worldX,
         worldY,
         radius,
-        weapon.shockStrength,
+        bullet.shockStrength,
         bullet.chainId
       );
       events.push({
         type: 'weapon_shock',
-        weaponId: weapon.id,
-        color: weapon.colors.accent,
+        weaponId: weapon ? weapon.id : 'exotic',
+        color: ammo && ammo.colors ? ammo.colors.accent : weapon ? weapon.colors.accent : '#c07bff',
         x: worldX,
         y: worldY,
         radius,
@@ -605,24 +591,25 @@ function stepBullet(world, dt, events) {
     b.resolved = true;
     if (b.hitPrizeUids.size === 0) {
       const w = b.weaponSpec;
-      if (w && w.gravityPulse > 0) {
-        triggerGravityPullPhase(world.prizes, world, b.x, b.y, w.gravityPulse * 0.72, b.chainId);
-        events.push({ type: 'gravity_pulse', x: b.x, y: b.y, strength: w.gravityPulse * 0.72 });
-      } else if (w && w.shockStrength >= 0.9) {
-        const radius = w.id === 'plasma_cannon' ? 140 : 115;
+      const a = b.ammoSpec;
+      if (b.gravityPulse > 0) {
+        triggerGravityPullPhase(world.prizes, world, b.x, b.y, b.gravityPulse * 0.72, b.chainId);
+        events.push({ type: 'gravity_pulse', x: b.x, y: b.y, strength: b.gravityPulse * 0.72 });
+      } else if (b.shockStrength >= 0.85) {
+        const radius = b.shockStrength >= 1.2 ? 142 : 118;
         const affected = applyAreaShockwave(
           world.prizes,
           -1,
           b.x,
           b.y,
           radius,
-          w.shockStrength * 0.65,
+          b.shockStrength * 0.65,
           b.chainId
         );
         events.push({
           type: 'weapon_shock',
-          weaponId: w.id,
-          color: w.colors.accent,
+          weaponId: w ? w.id : 'exotic',
+          color: a && a.colors ? a.colors.accent : w ? w.colors.accent : '#c07bff',
           x: b.x,
           y: b.y,
           radius,
@@ -647,17 +634,16 @@ function handleBulletContact(world, bullet, hitResult, events, canContinueToUppe
 
   const ammo = bullet.ammoSpec;
   const weapon = bullet.weaponSpec;
-  const weaponInnatePierce = Boolean(weapon && weapon.pierceBonus > 0);
-  const effectiveMassLimit =
-    (ammo && ammo.isCompressed ? ammo.totalMass * 1.15 : 0) +
-    (weaponInnatePierce ? 1.8 + weapon.powerMul * 0.65 : 0);
+  const powerFactor =
+    (weapon ? weapon.powerMul : 1.0) * (ammo ? ammo.powerMul : 1.0);
+  const effectiveMassLimit = 1.6 + powerFactor * 0.72;
 
   const canPierce =
     bullet.pierceRemaining > 0 && hitResult.prize.spec.mass <= Math.max(1.2, effectiveMassLimit);
 
   if (canPierce) {
     bullet.pierceRemaining -= 1;
-    bullet.power *= ammo && ammo.pierceRetain ? ammo.pierceRetain : 0.68;
+    bullet.power *= 0.7;
     events.push({
       type: 'pierce',
       x: hitResult.hit.worldX,

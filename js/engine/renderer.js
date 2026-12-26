@@ -1,6 +1,6 @@
-import { STAGE_CONFIG } from '../config/prizes.js?v=3.0';
-import { getPrizeMetrics } from './physics.js?v=3.0';
-import { drawFirstPersonWeapon, drawWeaponProjectile } from './weapon_renderer.js?v=3.0';
+import { STAGE_CONFIG } from '../config/prizes.js?v=4.0';
+import { getPrizeMetrics } from './physics.js?v=4.0';
+import { drawFirstPersonWeapon, drawWeaponProjectile } from './weapon_renderer.js?v=4.0';
 
 /**
  * HTML5 Canvas 2D レンダラー（devicePixelRatio 完全対応）

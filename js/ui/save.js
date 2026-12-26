@@ -1,28 +1,27 @@
-import { DEFAULT_CONTROL_MODE } from '../config/prizes.js?v=3.0';
-import { createInitialUpgradeLevels, UPGRADE_DEFS } from '../config/upgrades.js?v=3.0';
-import { DEFAULT_WEAPON_ID, WEAPON_MAP } from '../config/weapons.js?v=3.0';
+import { AMMO_MAP, DEFAULT_AMMO_BY_ROUTE } from '../config/ammo.js?v=4.0';
+import { DEFAULT_CONTROL_MODE } from '../config/prizes.js?v=4.0';
+import { createInitialUpgradeLevels, UPGRADE_DEFS } from '../config/upgrades.js?v=4.0';
+import { DEFAULT_WEAPON_ID, WEAPON_MAP } from '../config/weapons.js?v=4.0';
 
 export const SAVE_STORAGE_KEY = 'ennichi_shateki_save_v2';
 
 /**
- * 初期セーブデータを生成する（武器解放状態・装備武器・ピット・圧縮弾含む）
+ * 初期セーブデータを生成する（武器解放・弾/矢解放・系統別強化・統計・設定）
  */
 export function createDefaultSaveData() {
   return {
-    version: 3,
+    version: 4,
     points: 0,
     totalPoints: 0,
     upgrades: createInitialUpgradeLevels(),
     unlockedWeapons: [DEFAULT_WEAPON_ID],
     equippedWeaponId: DEFAULT_WEAPON_ID,
-    pitItems: [],
-    loadedAmmo: null,
+    unlockedAmmo: Object.values(DEFAULT_AMMO_BY_ROUTE),
+    equippedAmmoByRoute: { ...DEFAULT_AMMO_BY_ROUTE },
     stats: {
       shotsFired: 0,
       hits: 0,
       drops: 0,
-      compressedShots: 0,
-      soldCount: 0,
       maxChain: 0,
       shelfClears: 0,
       playTimeSec: 0,
@@ -43,7 +42,9 @@ function reportRuntimeError(context, err) {
 }
 
 /**
- * 旧セーブ（武器キーが無い v1 / v2）を含め安全にサニタイズ＆マイグレーションする
+ * 旧セーブ（ピット／圧縮弾があった v2 / v3 を含む）を安全にマイグレーション＆サニタイズする
+ * - 旧ピット内に未売却の景品が残っていた場合は自動的に Pt へ換金加算し、損をしないよう保護
+ * - 旧銃強化（gunPower / reload / stability）は firearmAmmo / firearmBody へ引き継ぎ
  */
 export function sanitizeSaveData(raw) {
   const base = createDefaultSaveData();
@@ -52,73 +53,94 @@ export function sanitizeSaveData(raw) {
   const num = (v, fallback = 0) =>
     typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback;
 
-  base.points = Math.floor(num(raw.points, 0));
-  base.totalPoints = Math.max(base.points, Math.floor(num(raw.totalPoints, base.points)));
+  let migratedPitPt = 0;
+  if (Array.isArray(raw.pitItems) && raw.pitItems.length > 0) {
+    for (const it of raw.pitItems) {
+      if (it && typeof it === 'object') {
+        migratedPitPt += Math.floor(num(it.sellPt, num(it.basePt, 0)));
+      }
+    }
+  }
+
+  base.points = Math.floor(num(raw.points, 0)) + migratedPitPt;
+  base.totalPoints = Math.max(
+    base.points,
+    Math.floor(num(raw.totalPoints, base.points)) + migratedPitPt
+  );
 
   if (raw.upgrades && typeof raw.upgrades === 'object') {
     for (const def of UPGRADE_DEFS) {
       const lv = Math.floor(num(raw.upgrades[def.id], 0));
       base.upgrades[def.id] = Math.min(def.maxLevel, lv);
     }
-    // 旧セーブの銃強化レベルがあれば破損させず互換保持
-    ['gunPower', 'reload', 'stability'].forEach((legacyKey) => {
-      if (raw.upgrades[legacyKey] != null) {
-        base.upgrades[legacyKey] = Math.min(12, Math.floor(num(raw.upgrades[legacyKey], 0)));
-      }
-    });
+
+    // 旧v2/v3セーブの銃強化を銃本体／銃弾強化へ引き継ぎ（既に新キーがある場合は大きい方を採用）
+    if (raw.upgrades.gunPower != null && base.upgrades.firearmAmmo === 0) {
+      base.upgrades.firearmAmmo = Math.min(10, Math.floor(num(raw.upgrades.gunPower, 0)));
+    }
+    const legacyBodyLv = Math.max(
+      Math.floor(num(raw.upgrades.reload, 0)),
+      Math.floor(num(raw.upgrades.stability, 0))
+    );
+    if (legacyBodyLv > 0 && base.upgrades.firearmBody === 0) {
+      base.upgrades.firearmBody = Math.min(10, legacyBodyLv);
+    }
   }
 
-  // 武器解放・装備状態の後方互換ロード（キー欠如時は初期武器コルク銃で正常起動）
-  const unlockedSet = new Set([DEFAULT_WEAPON_ID]);
+  // 武器解放・装備状態の後方互換ロード
+  const unlockedWeaponSet = new Set([DEFAULT_WEAPON_ID]);
   if (Array.isArray(raw.unlockedWeapons)) {
     for (const wid of raw.unlockedWeapons) {
       if (typeof wid === 'string' && WEAPON_MAP[wid]) {
-        unlockedSet.add(wid);
+        unlockedWeaponSet.add(wid);
       }
     }
   }
-  base.unlockedWeapons = Array.from(unlockedSet);
+  base.unlockedWeapons = Array.from(unlockedWeaponSet);
 
   if (
     typeof raw.equippedWeaponId === 'string' &&
     WEAPON_MAP[raw.equippedWeaponId] &&
-    unlockedSet.has(raw.equippedWeaponId)
+    unlockedWeaponSet.has(raw.equippedWeaponId)
   ) {
     base.equippedWeaponId = raw.equippedWeaponId;
   } else {
     base.equippedWeaponId = DEFAULT_WEAPON_ID;
   }
 
-  if (Array.isArray(raw.pitItems)) {
-    base.pitItems = raw.pitItems
-      .filter((it) => it && typeof it === 'object' && typeof it.type === 'string')
-      .slice(0, 20)
-      .map((it) => ({
-        uid: Math.floor(num(it.uid, 1)),
-        type: String(it.type),
-        name: String(it.name || it.type),
-        shortName: String(it.shortName || String(it.name || '品').slice(0, 1)),
-        material: String(it.material || 'paper'),
-        materialGroup: String(it.materialGroup || 'paper_wood'),
-        mass: Math.max(0.2, num(it.mass, 0.8)),
-        basePt: Math.max(1, Math.floor(num(it.basePt, 10))),
-        sellPt: Math.max(1, Math.floor(num(it.sellPt, num(it.basePt, 10)))),
-        bonusTags: Array.isArray(it.bonusTags) ? it.bonusTags.map(String).slice(0, 4) : [],
-        color: String(it.color || '#d49a62'),
-        accent: String(it.accent || '#ffd479'),
-      }));
+  // 弾・矢・異次元コア弾の解放・装備状態ロード（各系統の初期弾は必ず解放済み）
+  const unlockedAmmoSet = new Set(Object.values(DEFAULT_AMMO_BY_ROUTE));
+  if (Array.isArray(raw.unlockedAmmo)) {
+    for (const aid of raw.unlockedAmmo) {
+      if (typeof aid === 'string' && AMMO_MAP[aid]) {
+        unlockedAmmoSet.add(aid);
+      }
+    }
   }
+  base.unlockedAmmo = Array.from(unlockedAmmoSet);
 
-  if (raw.loadedAmmo && typeof raw.loadedAmmo === 'object' && raw.loadedAmmo.isCompressed) {
-    base.loadedAmmo = { ...raw.loadedAmmo };
+  const rawEquippedAmmo =
+    raw.equippedAmmoByRoute && typeof raw.equippedAmmoByRoute === 'object'
+      ? raw.equippedAmmoByRoute
+      : {};
+  for (const route of Object.keys(DEFAULT_AMMO_BY_ROUTE)) {
+    const candidate = rawEquippedAmmo[route];
+    if (
+      typeof candidate === 'string' &&
+      AMMO_MAP[candidate] &&
+      AMMO_MAP[candidate].route === route &&
+      unlockedAmmoSet.has(candidate)
+    ) {
+      base.equippedAmmoByRoute[route] = candidate;
+    } else {
+      base.equippedAmmoByRoute[route] = DEFAULT_AMMO_BY_ROUTE[route];
+    }
   }
 
   if (raw.stats && typeof raw.stats === 'object') {
     base.stats.shotsFired = Math.floor(num(raw.stats.shotsFired, 0));
     base.stats.hits = Math.floor(num(raw.stats.hits, 0));
     base.stats.drops = Math.floor(num(raw.stats.drops, 0));
-    base.stats.compressedShots = Math.floor(num(raw.stats.compressedShots, 0));
-    base.stats.soldCount = Math.floor(num(raw.stats.soldCount, 0));
     base.stats.maxChain = Math.floor(num(raw.stats.maxChain, 0));
     base.stats.shelfClears = Math.floor(num(raw.stats.shelfClears, 0));
     base.stats.playTimeSec = num(raw.stats.playTimeSec, 0);
