@@ -428,177 +428,559 @@ export class StageRenderer {
 
   _drawPrizeArtwork(ctx, prize, w, h, leanFactor) {
     const pal = prize.spec.palette;
-    // 後ろ傾き（正）で上部が少し細く奥まり、手前傾き（負）で上部が少し大きく迫る2.5Dパース
     const topScale = 1 - leanFactor * 0.15;
     const hw = w * 0.5;
     const thw = hw * topScale;
     const topFaceH = Math.max(1.5, 3.5 + leanFactor * 4.5);
 
-    if (prize.type === 'caramel') {
-      // === キャラメルの紙箱 ===
-      if (leanFactor > -0.35) {
-        ctx.fillStyle = pal.highlight;
-        ctx.beginPath();
-        ctx.moveTo(-thw, -h);
-        ctx.lineTo(thw, -h);
-        ctx.lineTo(thw * 0.92, -h - topFaceH);
-        ctx.lineTo(-thw * 0.92, -h - topFaceH);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      const grad = ctx.createLinearGradient(-hw, -h, hw, 0);
-      grad.addColorStop(0, pal.highlight);
-      grad.addColorStop(0.28, pal.main);
-      grad.addColorStop(1, pal.shade);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(-thw, -h);
-      ctx.lineTo(thw, -h);
-      ctx.lineTo(hw, 0);
-      ctx.lineTo(-hw, 0);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = pal.accent;
-      ctx.fillRect(-hw * 0.94, -h * 0.72, w * 0.94, h * 0.16);
-      ctx.fillStyle = pal.label;
-      ctx.beginPath();
-      ctx.arc(0, -h * 0.4, Math.min(hw * 0.54, h * 0.2), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = pal.accent;
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      ctx.strokeStyle = '#6e430b';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-thw, -h);
-      ctx.lineTo(thw, -h);
-      ctx.lineTo(hw, 0);
-      ctx.lineTo(-hw, 0);
-      ctx.closePath();
-      ctx.stroke();
-    } else if (prize.type === 'ramune') {
-      // === ラムネのガラス瓶 ===
-      const neckW = thw * 0.56;
-      const waistW = hw * 0.74;
-
-      const glassGrad = ctx.createLinearGradient(-hw, -h, hw, 0);
-      glassGrad.addColorStop(0, 'rgba(215, 250, 255, 0.94)');
-      glassGrad.addColorStop(0.35, 'rgba(116, 210, 236, 0.88)');
-      glassGrad.addColorStop(0.85, 'rgba(54, 144, 182, 0.92)');
-      glassGrad.addColorStop(1, 'rgba(180, 240, 252, 0.9)');
-
-      ctx.fillStyle = glassGrad;
-      ctx.beginPath();
-      ctx.moveTo(-neckW, -h);
-      ctx.lineTo(neckW, -h);
-      ctx.lineTo(neckW * 1.05, -h * 0.84);
-      ctx.quadraticCurveTo(waistW * 0.72, -h * 0.75, hw * 0.96, -h * 0.62);
-      ctx.lineTo(hw, -2);
-      ctx.quadraticCurveTo(hw, 0, hw - 2.5, 0);
-      ctx.lineTo(-hw + 2.5, 0);
-      ctx.quadraticCurveTo(-hw, 0, -hw, -2);
-      ctx.lineTo(-hw * 0.96, -h * 0.62);
-      ctx.quadraticCurveTo(-waistW * 0.72, -h * 0.75, -neckW * 1.05, -h * 0.84);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#2d76c4';
-      ctx.fillRect(-neckW * 1.12, -h - 1.5, neckW * 2.24, 4.5);
-
-      ctx.fillStyle = '#e8fbff';
-      ctx.beginPath();
-      ctx.arc(0, -h * 0.78, Math.max(2.1, neckW * 0.54), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(40, 120, 160, 0.7)';
-      ctx.lineWidth = 0.7;
-      ctx.stroke();
-
-      ctx.fillStyle = pal.label;
-      ctx.fillRect(-hw * 0.84, -h * 0.52, w * 0.84, h * 0.34);
-      ctx.fillStyle = pal.accent;
-      ctx.fillRect(-hw * 0.84, -h * 0.52, w * 0.84, 2.4);
-      ctx.fillRect(-hw * 0.84, -h * 0.18 - 2.4, w * 0.84, 2.4);
-      ctx.fillStyle = '#1b5f9e';
-      ctx.beginPath();
-      ctx.arc(0, -h * 0.35, Math.min(hw * 0.42, 3.8), 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-hw * 0.58, -h * 0.58);
-      ctx.lineTo(-hw * 0.58, -h * 0.08);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(20, 74, 102, 0.72)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-hw + 2.5, -1);
-      ctx.lineTo(hw - 2.5, -1);
-      ctx.stroke();
-    } else {
-      // === 重い木箱・おもちゃ箱 ===
-      if (leanFactor > -0.35) {
-        ctx.fillStyle = pal.highlight;
-        ctx.beginPath();
-        ctx.moveTo(-thw, -h);
-        ctx.lineTo(thw, -h);
-        ctx.lineTo(thw * 0.93, -h - topFaceH);
-        ctx.lineTo(-thw * 0.93, -h - topFaceH);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      const woodGrad = ctx.createLinearGradient(-hw, -h, hw, 0);
-      woodGrad.addColorStop(0, pal.highlight);
-      woodGrad.addColorStop(0.45, pal.main);
-      woodGrad.addColorStop(1, pal.shade);
-      ctx.fillStyle = woodGrad;
-      ctx.beginPath();
-      ctx.moveTo(-thw, -h);
-      ctx.lineTo(thw, -h);
-      ctx.lineTo(hw, 0);
-      ctx.lineTo(-hw, 0);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(65, 34, 14, 0.45)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(-hw * 0.96, -h * 0.34);
-      ctx.lineTo(hw * 0.96, -h * 0.34);
-      ctx.moveTo(-hw * 0.96, -h * 0.68);
-      ctx.lineTo(hw * 0.96, -h * 0.68);
-      ctx.stroke();
-
-      ctx.fillStyle = pal.accent;
-      ctx.fillRect(-3, -h, 6, h);
-      ctx.fillRect(-hw * 0.96, -h * 0.54, w * 0.96, 4.8);
-      ctx.fillStyle = '#d9483b';
-      ctx.beginPath();
-      ctx.arc(0, -h * 0.51, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#3b2c25';
-      const cs = 5.5;
-      ctx.fillRect(-thw, -h, cs, cs);
-      ctx.fillRect(thw - cs, -h, cs, cs);
-      ctx.fillRect(-hw, -cs, cs, cs);
-      ctx.fillRect(hw - cs, -cs, cs, cs);
-
-      ctx.strokeStyle = '#472814';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-thw, -h);
-      ctx.lineTo(thw, -h);
-      ctx.lineTo(hw, 0);
-      ctx.lineTo(-hw, 0);
-      ctx.closePath();
-      ctx.stroke();
+    switch (prize.type) {
+      case 'caramel':
+        this._drawCaramelBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
+      case 'menko':
+        this._drawMenkoStack(ctx, pal, w, h, hw, thw);
+        break;
+      case 'ramune':
+        this._drawRamuneBottle(ctx, pal, w, h, hw, thw);
+        break;
+      case 'marble_jar':
+        this._drawMarbleJar(ctx, pal, w, h, hw, thw);
+        break;
+      case 'dagashi_bag':
+        this._drawDagashiBag(ctx, pal, w, h, hw, thw);
+        break;
+      case 'minicar':
+        this._drawMinicarBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
+      case 'tin_robot':
+        this._drawTinRobot(ctx, pal, w, h, hw, thw);
+        break;
+      case 'plamo_box':
+        this._drawPlamoBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
+      case 'rc_car':
+        this._drawRcCarBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
+      default:
+        this._drawCaramelBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
     }
+  }
+
+  _drawBoxTopFace(ctx, color, thw, h, topFaceH, leanFactor) {
+    if (leanFactor <= -0.35) return;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(thw * 0.92, -h - topFaceH);
+    ctx.lineTo(-thw * 0.92, -h - topFaceH);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  _drawCaramelBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH) {
+    this._drawBoxTopFace(ctx, pal.highlight, thw, h, topFaceH, leanFactor);
+
+    const grad = ctx.createLinearGradient(-hw, -h, hw, 0);
+    grad.addColorStop(0, pal.highlight);
+    grad.addColorStop(0.28, pal.main);
+    grad.addColorStop(1, pal.shade);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-hw * 0.94, -h * 0.72, w * 0.94, h * 0.16);
+    ctx.fillStyle = pal.label;
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.4, Math.min(hw * 0.54, h * 0.2), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.strokeStyle = '#6e430b';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  _drawMenkoStack(ctx, pal, w, h, hw, thw) {
+    // 束ねた丸メンコ（厚みのある積層円盤＋輪ゴム）
+    const r = Math.min(hw, h * 0.5);
+    const cy = -r;
+    // 束の奥行き感（後ろに少しズレた枚数）
+    ctx.fillStyle = '#f2e4c4';
+    ctx.beginPath();
+    ctx.arc(0, cy - 3, r * 0.98, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#75472a';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 正面メンコ本体
+    const grad = ctx.createRadialGradient(-r * 0.3, cy - r * 0.3, 2, 0, cy, r);
+    grad.addColorStop(0, pal.highlight);
+    grad.addColorStop(0.55, pal.main);
+    grad.addColorStop(1, pal.shade);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 内側の和風リングと絵柄
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, cy, r * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = pal.label;
+    ctx.beginPath();
+    ctx.arc(0, cy, r * 0.38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1f4e8c';
+    ctx.beginPath();
+    ctx.moveTo(0, cy - r * 0.3);
+    ctx.lineTo(r * 0.24, cy + r * 0.2);
+    ctx.lineTo(-r * 0.24, cy + r * 0.2);
+    ctx.closePath();
+    ctx.fill();
+
+    // 束ねる輪ゴム（十字）
+    ctx.strokeStyle = '#e0aa53';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-r, cy);
+    ctx.lineTo(r, cy);
+    ctx.moveTo(0, cy - r);
+    ctx.lineTo(0, cy + r);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#5e1a12';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  _drawRamuneBottle(ctx, pal, w, h, hw, thw) {
+    const neckW = thw * 0.56;
+    const waistW = hw * 0.74;
+
+    const glassGrad = ctx.createLinearGradient(-hw, -h, hw, 0);
+    glassGrad.addColorStop(0, 'rgba(215, 250, 255, 0.94)');
+    glassGrad.addColorStop(0.35, 'rgba(116, 210, 236, 0.88)');
+    glassGrad.addColorStop(0.85, 'rgba(54, 144, 182, 0.92)');
+    glassGrad.addColorStop(1, 'rgba(180, 240, 252, 0.9)');
+
+    ctx.fillStyle = glassGrad;
+    ctx.beginPath();
+    ctx.moveTo(-neckW, -h);
+    ctx.lineTo(neckW, -h);
+    ctx.lineTo(neckW * 1.05, -h * 0.84);
+    ctx.quadraticCurveTo(waistW * 0.72, -h * 0.75, hw * 0.96, -h * 0.62);
+    ctx.lineTo(hw, -2);
+    ctx.quadraticCurveTo(hw, 0, hw - 2.5, 0);
+    ctx.lineTo(-hw + 2.5, 0);
+    ctx.quadraticCurveTo(-hw, 0, -hw, -2);
+    ctx.lineTo(-hw * 0.96, -h * 0.62);
+    ctx.quadraticCurveTo(-waistW * 0.72, -h * 0.75, -neckW * 1.05, -h * 0.84);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#2d76c4';
+    ctx.fillRect(-neckW * 1.12, -h - 1.5, neckW * 2.24, 4.5);
+
+    ctx.fillStyle = '#e8fbff';
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.78, Math.max(2.1, neckW * 0.54), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(40, 120, 160, 0.7)';
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+
+    ctx.fillStyle = pal.label;
+    ctx.fillRect(-hw * 0.84, -h * 0.52, w * 0.84, h * 0.34);
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-hw * 0.84, -h * 0.52, w * 0.84, 2.4);
+    ctx.fillRect(-hw * 0.84, -h * 0.18 - 2.4, w * 0.84, 2.4);
+    ctx.fillStyle = '#1b5f9e';
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.35, Math.min(hw * 0.42, 3.8), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-hw * 0.58, -h * 0.58);
+    ctx.lineTo(-hw * 0.58, -h * 0.08);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(20, 74, 102, 0.72)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-hw + 2.5, -1);
+    ctx.lineTo(hw - 2.5, -1);
+    ctx.stroke();
+  }
+
+  _drawMarbleJar(ctx, pal, w, h, hw, thw) {
+    // ずんぐり広口ガラス瓶＋色とりどりのビー玉ぎっしり＋赤蓋
+    const lidW = thw * 0.76;
+    const glassGrad = ctx.createLinearGradient(-hw, -h, hw, 0);
+    glassGrad.addColorStop(0, 'rgba(225, 255, 252, 0.92)');
+    glassGrad.addColorStop(0.5, 'rgba(135, 224, 218, 0.78)');
+    glassGrad.addColorStop(1, 'rgba(70, 155, 165, 0.88)');
+
+    ctx.fillStyle = glassGrad;
+    ctx.beginPath();
+    ctx.moveTo(-lidW * 0.9, -h * 0.84);
+    ctx.lineTo(lidW * 0.9, -h * 0.84);
+    ctx.quadraticCurveTo(hw * 1.05, -h * 0.72, hw, -h * 0.44);
+    ctx.lineTo(hw * 0.95, -2);
+    ctx.quadraticCurveTo(hw * 0.95, 0, hw - 4, 0);
+    ctx.lineTo(-hw + 4, 0);
+    ctx.quadraticCurveTo(-hw * 0.95, 0, -hw * 0.95, -2);
+    ctx.lineTo(-hw, -h * 0.44);
+    ctx.quadraticCurveTo(-hw * 1.05, -h * 0.72, -lidW * 0.9, -h * 0.84);
+    ctx.closePath();
+    ctx.fill();
+
+    // 中のビー玉たち
+    const marbles = [
+      { x: -hw * 0.42, y: -h * 0.2, c: '#ff5252' },
+      { x: 0, y: -h * 0.18, c: '#38b6ff' },
+      { x: hw * 0.42, y: -h * 0.22, c: '#ffd43b' },
+      { x: -hw * 0.28, y: -h * 0.44, c: '#5be38c' },
+      { x: hw * 0.24, y: -h * 0.46, c: '#ff7ae5' },
+      { x: 0, y: -h * 0.62, c: '#48cae4' },
+    ];
+    const mr = Math.max(2.6, w * 0.16);
+    marbles.forEach((mb) => {
+      ctx.fillStyle = mb.c;
+      ctx.beginPath();
+      ctx.arc(mb.x, mb.y, mr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath();
+      ctx.arc(mb.x - mr * 0.3, mb.y - mr * 0.3, mr * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 赤いブリキの蓋
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-lidW, -h, lidW * 2, h * 0.18);
+    ctx.strokeStyle = '#751812';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-lidW, -h, lidW * 2, h * 0.18);
+
+    // ガラスハイライト
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-hw * 0.62, -h * 0.64);
+    ctx.lineTo(-hw * 0.62, -h * 0.14);
+    ctx.stroke();
+  }
+
+  _drawDagashiBag(ctx, pal, w, h, hw, thw) {
+    // 結び口のある駄菓子詰め合わせ袋（ピンク水玉＋透明窓）
+    const neckY = -h * 0.8;
+    const bagGrad = ctx.createLinearGradient(-hw, -h, hw, 0);
+    bagGrad.addColorStop(0, pal.highlight);
+    bagGrad.addColorStop(0.4, pal.main);
+    bagGrad.addColorStop(1, pal.shade);
+
+    ctx.fillStyle = bagGrad;
+    ctx.beginPath();
+    // ギザギザ上部フリル
+    ctx.moveTo(-thw * 0.72, -h);
+    ctx.lineTo(-thw * 0.25, -h * 0.94);
+    ctx.lineTo(0, -h);
+    ctx.lineTo(thw * 0.25, -h * 0.94);
+    ctx.lineTo(thw * 0.72, -h);
+    ctx.lineTo(thw * 0.42, neckY);
+    // 膨らんだ袋本体
+    ctx.quadraticCurveTo(hw * 1.06, -h * 0.5, hw * 0.94, -2);
+    ctx.quadraticCurveTo(hw * 0.85, 0, hw * 0.65, 0);
+    ctx.lineTo(-hw * 0.65, 0);
+    ctx.quadraticCurveTo(-hw * 0.85, 0, -hw * 0.94, -2);
+    ctx.quadraticCurveTo(-hw * 1.06, -h * 0.5, -thw * 0.42, neckY);
+    ctx.closePath();
+    ctx.fill();
+
+    // 金色リボンタイ
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-thw * 0.48, neckY - 2, thw * 0.96, 4.5);
+
+    // 透明窓＆中のカラフルお菓子
+    ctx.fillStyle = 'rgba(255, 250, 238, 0.86)';
+    ctx.beginPath();
+    ctx.ellipse(0, -h * 0.42, hw * 0.64, h * 0.24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(-hw * 0.36, -h * 0.52, hw * 0.34, h * 0.16);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(hw * 0.04, -h * 0.44, hw * 0.32, h * 0.14);
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(-hw * 0.1, -h * 0.3, Math.max(2.5, hw * 0.18), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#87223d';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  _drawMinicarBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH) {
+    this._drawBoxTopFace(ctx, pal.highlight, thw, h, topFaceH, leanFactor);
+
+    const grad = ctx.createLinearGradient(-hw, -h, hw, 0);
+    grad.addColorStop(0, pal.highlight);
+    grad.addColorStop(0.35, pal.main);
+    grad.addColorStop(1, pal.shade);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 透明ディスプレイ窓
+    const winW = w * 0.78;
+    const winH = h * 0.52;
+    ctx.fillStyle = '#d9eeff';
+    ctx.fillRect(-winW * 0.5, -h * 0.74, winW, winH);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-winW * 0.5, -h * 0.74, winW, winH);
+
+    // 窓の中の赤いスポーツカーシルエット
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.moveTo(-winW * 0.38, -h * 0.34);
+    ctx.lineTo(-winW * 0.24, -h * 0.56);
+    ctx.lineTo(winW * 0.18, -h * 0.56);
+    ctx.lineTo(winW * 0.38, -h * 0.38);
+    ctx.lineTo(winW * 0.38, -h * 0.28);
+    ctx.lineTo(-winW * 0.38, -h * 0.28);
+    ctx.closePath();
+    ctx.fill();
+
+    // タイヤ2個
+    ctx.fillStyle = '#1f1f24';
+    ctx.beginPath();
+    ctx.arc(-winW * 0.22, -h * 0.28, Math.max(2.4, h * 0.09), 0, Math.PI * 2);
+    ctx.arc(winW * 0.22, -h * 0.28, Math.max(2.4, h * 0.09), 0, Math.PI * 2);
+    ctx.fill();
+
+    // 外枠
+    ctx.strokeStyle = '#10294d';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  _drawTinRobot(ctx, pal, w, h, hw, thw) {
+    // 昭和レトロなブリキロボット（明確に人型シルエット！）
+    const metalGrad = ctx.createLinearGradient(-hw, -h, hw, 0);
+    metalGrad.addColorStop(0, pal.highlight);
+    metalGrad.addColorStop(0.45, pal.main);
+    metalGrad.addColorStop(1, pal.shade);
+
+    // アンテナ
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 0.9);
+    ctx.lineTo(0, -h);
+    ctx.stroke();
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(0, -h, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 頭部
+    const headW = thw * 1.04;
+    const headH = h * 0.22;
+    ctx.fillStyle = metalGrad;
+    ctx.fillRect(-headW * 0.5, -h * 0.9, headW, headH);
+    ctx.strokeStyle = '#364352';
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(-headW * 0.5, -h * 0.9, headW, headH);
+
+    // 光る黄色い目
+    ctx.fillStyle = pal.label;
+    ctx.beginPath();
+    ctx.arc(-headW * 0.22, -h * 0.79, 2.2, 0, Math.PI * 2);
+    ctx.arc(headW * 0.22, -h * 0.79, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 胴体
+    const bodyW = hw * 1.32;
+    const bodyH = h * 0.38;
+    ctx.fillStyle = metalGrad;
+    ctx.fillRect(-bodyW * 0.5, -h * 0.66, bodyW, bodyH);
+    ctx.strokeRect(-bodyW * 0.5, -h * 0.66, bodyW, bodyH);
+
+    // 胸の赤パネル＋計器
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-bodyW * 0.36, -h * 0.59, bodyW * 0.72, bodyH * 0.54);
+    ctx.fillStyle = pal.label;
+    ctx.fillRect(-bodyW * 0.24, -h * 0.53, bodyW * 0.18, bodyH * 0.22);
+    ctx.fillStyle = '#4ad4ff';
+    ctx.fillRect(bodyW * 0.06, -h * 0.53, bodyW * 0.18, bodyH * 0.22);
+
+    // 両腕
+    ctx.fillStyle = pal.shade;
+    ctx.fillRect(-hw, -h * 0.64, hw - bodyW * 0.5, h * 0.32);
+    ctx.fillRect(bodyW * 0.5, -h * 0.64, hw - bodyW * 0.5, h * 0.32);
+
+    // 両脚
+    const legW = bodyW * 0.36;
+    ctx.fillStyle = metalGrad;
+    ctx.fillRect(-bodyW * 0.44, -h * 0.28, legW, h * 0.28);
+    ctx.fillRect(bodyW * 0.44 - legW, -h * 0.28, legW, h * 0.28);
+    ctx.strokeRect(-bodyW * 0.44, -h * 0.28, legW, h * 0.28);
+    ctx.strokeRect(bodyW * 0.44 - legW, -h * 0.28, legW, h * 0.28);
+    // 赤い靴
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-bodyW * 0.48, -h * 0.07, legW * 1.15, h * 0.07);
+    ctx.fillRect(bodyW * 0.48 - legW * 1.15, -h * 0.07, legW * 1.15, h * 0.07);
+  }
+
+  _drawPlamoBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH) {
+    this._drawBoxTopFace(ctx, pal.highlight, thw, h, topFaceH, leanFactor);
+
+    // 宇宙・青空グラデーションのパッケージ面
+    const boxGrad = ctx.createLinearGradient(-hw, -h, hw, 0);
+    boxGrad.addColorStop(0, '#5a8be0');
+    boxGrad.addColorStop(0.55, pal.main);
+    boxGrad.addColorStop(1, pal.shade);
+    ctx.fillStyle = boxGrad;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // メカ翼シルエット風ボックスアート
+    ctx.fillStyle = '#fff4d6';
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 0.82);
+    ctx.lineTo(hw * 0.65, -h * 0.42);
+    ctx.lineTo(hw * 0.18, -h * 0.34);
+    ctx.lineTo(0, -h * 0.18);
+    ctx.lineTo(-hw * 0.18, -h * 0.34);
+    ctx.lineTo(-hw * 0.65, -h * 0.42);
+    ctx.closePath();
+    ctx.fill();
+
+    // 赤コックピット＆黄色ロゴ帯
+    ctx.fillStyle = '#e83e2e';
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.54, Math.max(2.5, hw * 0.14), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-hw * 0.94, -h * 0.18, w * 0.94, h * 0.14);
+
+    // 枠線
+    ctx.strokeStyle = '#121d40';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  _drawRcCarBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH) {
+    // 漆黒×金の「特賞ラジコンカー」豪華大箱
+    this._drawBoxTopFace(ctx, '#ffd866', thw, h, topFaceH, leanFactor);
+
+    const grad = ctx.createLinearGradient(-hw, -h, hw, 0);
+    grad.addColorStop(0, pal.highlight);
+    grad.addColorStop(0.4, pal.main);
+    grad.addColorStop(1, pal.shade);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 金の豪華フレーム
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 2.0;
+    ctx.strokeRect(-hw * 0.86, -h * 0.88, w * 0.86, h * 0.78);
+
+    // 上部の金色「特賞」リボン帯
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-thw * 0.95, -h * 0.92, thw * 1.9, h * 0.22);
+    ctx.fillStyle = '#75110a';
+    ctx.font = `900 ${Math.max(7, Math.round(h * 0.17))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('特賞', 0, -h * 0.81);
+
+    // 赤いラジコンバギーのシルエット＋大径タイヤ
+    ctx.fillStyle = pal.label;
+    ctx.beginPath();
+    ctx.moveTo(-hw * 0.58, -h * 0.34);
+    ctx.lineTo(-hw * 0.28, -h * 0.58);
+    ctx.lineTo(hw * 0.22, -h * 0.58);
+    ctx.lineTo(hw * 0.56, -h * 0.38);
+    ctx.lineTo(hw * 0.56, -h * 0.24);
+    ctx.lineTo(-hw * 0.58, -h * 0.24);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffd866';
+    ctx.beginPath();
+    ctx.arc(-hw * 0.36, -h * 0.24, Math.max(3.5, h * 0.12), 0, Math.PI * 2);
+    ctx.arc(hw * 0.36, -h * 0.24, Math.max(3.5, h * 0.12), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1b1620';
+    ctx.beginPath();
+    ctx.arc(-hw * 0.36, -h * 0.24, Math.max(2.0, h * 0.06), 0, Math.PI * 2);
+    ctx.arc(hw * 0.36, -h * 0.24, Math.max(2.0, h * 0.06), 0, Math.PI * 2);
+    ctx.fill();
+
+    // 外枠
+    ctx.strokeStyle = '#ffcb3b';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.stroke();
   }
 
   _drawWobbleLines(ctx, m, prize, time) {
@@ -672,6 +1054,8 @@ export class StageRenderer {
   _drawBullet(ctx, bullet) {
     const t = Math.min(1, bullet.elapsed / Math.max(0.01, bullet.flightTime));
     const trail = bullet.trail;
+    const spec = bullet.ammoSpec;
+    const tier = bullet.ammoTier || 0;
 
     if (trail.length >= 2) {
       ctx.save();
@@ -680,8 +1064,9 @@ export class StageRenderer {
         const p0 = trail[i - 1];
         const p1 = trail[i];
         const ratio = i / trail.length;
-        ctx.strokeStyle = `rgba(255, 250, 240, ${(ratio * 0.56).toFixed(3)})`;
-        ctx.lineWidth = Math.max(1.0, (1 - t * 0.55) * ratio * 5.8);
+        ctx.globalAlpha = ratio * (tier >= 2 ? 0.85 : 0.62);
+        ctx.strokeStyle = spec ? spec.trailColor : 'rgba(255, 250, 240, 0.56)';
+        ctx.lineWidth = Math.max(1.0, (1 - t * 0.52) * ratio * (5.6 + tier * 0.9));
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);
@@ -690,19 +1075,50 @@ export class StageRenderer {
       ctx.restore();
     }
 
-    const radius = 7.8 * (1 - t * 0.56);
+    const baseR = spec ? spec.radius : 7.6;
+    const radius = baseR * (1 - t * 0.55);
     ctx.save();
     ctx.translate(bullet.x, bullet.y);
-    const corkGrad = ctx.createRadialGradient(-radius * 0.25, -radius * 0.25, 0.8, 0, 0, radius);
-    corkGrad.addColorStop(0, '#f3cca0');
-    corkGrad.addColorStop(0.65, '#c98e52');
-    corkGrad.addColorStop(1, '#7a4b22');
-    ctx.fillStyle = corkGrad;
+    const grad = ctx.createRadialGradient(-radius * 0.28, -radius * 0.28, 0.8, 0, 0, radius);
+    grad.addColorStop(0, spec ? spec.coreLight : '#f3cca0');
+    grad.addColorStop(0.62, spec ? spec.coreMid : '#c98e52');
+    grad.addColorStop(1, spec ? spec.coreDark : '#7a4b22');
+
+    if (tier >= 2) {
+      ctx.shadowColor = tier === 3 ? 'rgba(255, 224, 122, 0.8)' : 'rgba(110, 220, 255, 0.8)';
+      ctx.shadowBlur = 7;
+    }
+
+    ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#522f13';
+
+    // 弾種ごとのディテール（硬化ゴムの赤ライン／ビー玉の螺旋／鋼鉄球の金属光沢）
+    if (tier === 1) {
+      ctx.strokeStyle = '#ff5a36';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.75, 0);
+      ctx.lineTo(radius * 0.75, 0);
+      ctx.stroke();
+    } else if (tier === 2) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.55, 0.4, Math.PI * 1.25);
+      ctx.stroke();
+    } else if (tier === 3) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.beginPath();
+      ctx.arc(-radius * 0.3, -radius * 0.3, radius * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = spec ? spec.stroke : '#522f13';
     ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -947,20 +1363,30 @@ export class StageRenderer {
     ctx.fillRect(-1.5, barrelTopY - 5, 3, 6);
 
     if (state.reloadProgress >= 1) {
-      ctx.fillStyle = '#d49a62';
+      const ammo = state.ammoSpec;
+      ctx.fillStyle = ammo ? ammo.coreMid : '#d49a62';
       ctx.beginPath();
-      ctx.ellipse(0, barrelTopY - 1, 5.8, 3.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, barrelTopY - 1, 5.8, 3.4, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#6e421c';
+      ctx.strokeStyle = ammo ? ammo.stroke : '#6e421c';
       ctx.lineWidth = 1;
       ctx.stroke();
     }
 
     if (recoil > 0.62) {
       const fAlpha = (recoil - 0.62) / 0.38;
-      ctx.fillStyle = `rgba(255, 232, 168, ${(fAlpha * 0.85).toFixed(3)})`;
+      const tier = state.ammoSpec ? state.ammoSpec.tier : 0;
+      const flashRgb =
+        tier === 3
+          ? '255, 224, 110'
+          : tier === 2
+            ? '140, 232, 255'
+            : tier === 1
+              ? '255, 168, 96'
+              : '255, 232, 168';
+      ctx.fillStyle = `rgba(${flashRgb}, ${(fAlpha * 0.88).toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(0, barrelTopY - 6, 10 + fAlpha * 8, 0, Math.PI * 2);
+      ctx.arc(0, barrelTopY - 6, 10 + tier * 2.2 + fAlpha * 8, 0, Math.PI * 2);
       ctx.fill();
     }
 

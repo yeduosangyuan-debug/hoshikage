@@ -22,29 +22,31 @@
       <div id="stage-hint" class="stage-hint" aria-live="polite"></div>
     </section>
 
-    <!-- 中部（約8%）：最小限のステータスバー -->
+    <!-- 中部（約8%）：所持Pt・装填ゲージ・強化ショップ・操作切替 -->
     <section id="status-bar" class="status-bar" aria-label="ステータスバー">
-      <div class="reload-box" aria-label="装填ゲージ">
-        <div class="reload-label-row">
-          <span class="reload-title">装填</span>
-          <span id="reload-status-text" class="reload-state">準備OK</span>
+      <div class="points-box" aria-label="所持ポイント">
+        <div class="points-top-row">
+          <span id="points-value" class="points-value">0</span>
+          <span class="points-unit">Pt</span>
         </div>
-        <div class="reload-track">
-          <div id="reload-fill" class="reload-fill"></div>
+        <div class="reload-mini-row">
+          <span id="ammo-label" class="ammo-chip">コルク</span>
+          <div class="reload-track">
+            <div id="reload-fill" class="reload-fill"></div>
+          </div>
+          <span id="reload-status-text" class="reload-state">OK</span>
         </div>
-      </div>
-
-      <div class="drop-counter" aria-label="落下数">
-        <span class="counter-label">落下</span>
-        <span id="drop-count" class="counter-value">0</span>
       </div>
 
       <div class="status-actions">
+        <button id="shop-toggle-btn" type="button" class="mini-btn shop-btn" aria-label="強化ショップを開く">
+          強化<span id="shop-badge" class="shop-badge hidden" aria-hidden="true">0</span>
+        </button>
         <button id="mode-toggle-btn" type="button" class="mini-btn" aria-label="操作モード切替">
           モードB
         </button>
-        <button id="reset-prizes-btn" type="button" class="mini-btn" aria-label="景品リセット">
-          リセット
+        <button id="reset-prizes-btn" type="button" class="mini-btn" aria-label="景品補充リセット">
+          補充
         </button>
         <button id="debug-toggle-btn" type="button" class="mini-btn debug-btn" aria-label="デバッグ調整を開く">
           調整<span id="error-badge" class="error-badge hidden" aria-hidden="true">!</span>
@@ -87,42 +89,76 @@
       </div>
     </section>
 
-    <!-- 折りたたみ式デバッグ調整パネル（スマホ操作専用オーバーレイ） -->
+    <!-- 強化ショップ（スマホ片手操作向けボトムシート） -->
+    <aside id="shop-overlay" class="debug-overlay hidden" role="dialog" aria-modal="true" aria-label="強化ショップ">
+      <div class="shop-sheet">
+        <header class="shop-header">
+          <div class="shop-title-group">
+            <h2>強化ショップ</h2>
+            <span id="shop-points-display" class="shop-points-pill">0 Pt</span>
+          </div>
+          <button id="shop-close-btn" type="button" class="debug-close-btn" aria-label="ショップを閉じる">✕</button>
+        </header>
+
+        <div id="shop-tabs" class="shop-tabs" role="tablist" aria-label="強化カテゴリ"></div>
+
+        <div id="shop-list" class="shop-list"></div>
+      </div>
+    </aside>
+
+    <!-- 折りたたみ式デバッグ調整＆セーブ管理パネル -->
     <aside id="debug-overlay" class="debug-overlay hidden" role="dialog" aria-modal="true" aria-label="デバッグ調整パネル">
       <div class="debug-sheet">
         <header class="debug-header">
-          <h2>調整・エラーログ</h2>
+          <h2>調整・セーブ・エラーログ</h2>
           <button id="debug-close-btn" type="button" class="debug-close-btn" aria-label="閉じる">✕</button>
         </header>
 
         <div class="debug-body">
+          <!-- テスト用Pt＆効果音ミュート -->
+          <div class="debug-section-box">
+            <div class="debug-section-title">テスト補助 &amp; サウンド</div>
+            <div class="debug-btn-row">
+              <button id="add-1k-btn" type="button" class="action-btn test-pt">+1,000 Pt</button>
+              <button id="add-100k-btn" type="button" class="action-btn test-pt">+100,000 Pt</button>
+              <button id="mute-toggle-btn" type="button" class="action-btn secondary">音: ON</button>
+            </div>
+          </div>
+
+          <!-- プレイ統計サマリー -->
+          <div class="debug-section-box">
+            <div class="debug-section-title">プレイ統計（自動保存）</div>
+            <div id="stats-summary" class="stats-grid"></div>
+          </div>
+
+          <!-- 物理・操作スライダー -->
           <div class="slider-group">
             <div class="slider-row">
               <label for="slider-sensitivity">照準感度</label>
-              <output id="val-sensitivity">0.70</output>
+              <output id="val-sensitivity">1.45</output>
             </div>
-            <input id="slider-sensitivity" type="range" min="0.30" max="2.50" step="0.05" value="0.70">
+            <input id="slider-sensitivity" type="range" min="0.30" max="2.50" step="0.05" value="1.45">
           </div>
 
           <div class="slider-group">
             <div class="slider-row">
-              <label for="slider-sway">手ブレの強さ</label>
-              <output id="val-sway">2.50</output>
+              <label for="slider-sway">手ブレの強さ (ベース)</label>
+              <output id="val-sway">1.60</output>
             </div>
-            <input id="slider-sway" type="range" min="0.00" max="3.50" step="0.05" value="2.50">
+            <input id="slider-sway" type="range" min="0.00" max="3.50" step="0.05" value="1.60">
           </div>
 
           <div class="slider-group">
             <div class="slider-row">
-              <label for="slider-power">弾の威力</label>
-              <output id="val-power">1.20</output>
+              <label for="slider-power">弾の威力 (ベース)</label>
+              <output id="val-power">1.55</output>
             </div>
-            <input id="slider-power" type="range" min="0.50" max="2.50" step="0.05" value="1.20">
+            <input id="slider-power" type="range" min="0.50" max="2.50" step="0.05" value="1.55">
           </div>
 
           <div class="slider-group">
             <div class="slider-row">
-              <label for="slider-reload">装填時間 (秒)</label>
+              <label for="slider-reload">装填時間 (ベース秒)</label>
               <output id="val-reload">0.85</output>
             </div>
             <input id="slider-reload" type="range" min="0.30" max="1.80" step="0.05" value="0.85">
@@ -141,6 +177,16 @@
             <button id="reset-params-btn" type="button" class="action-btn secondary">初期値に戻す</button>
           </div>
 
+          <!-- セーブデータ操作 -->
+          <div class="debug-section-box">
+            <div class="debug-section-title">セーブデータ管理</div>
+            <div class="debug-btn-row">
+              <button id="copy-save-btn" type="button" class="action-btn secondary">セーブJSONをコピー</button>
+              <button id="wipe-save-btn" type="button" class="action-btn danger">セーブデータを初期化</button>
+            </div>
+          </div>
+
+          <!-- スマホ画面内エラーログ -->
           <div class="error-log-section">
             <div class="error-log-header">
               <span>エラーログ (<span id="error-count">0</span>)</span>
@@ -155,11 +201,23 @@
       </div>
     </aside>
 
-    <!-- コピー完了などのトースト通知 -->
+    <!-- セーブ初期化 誤タップ防止確認ダイアログ -->
+    <aside id="confirm-reset-overlay" class="confirm-overlay hidden" role="alertdialog" aria-modal="true" aria-label="セーブデータ初期化の確認">
+      <div class="confirm-dialog">
+        <h3>セーブデータを初期化しますか？</h3>
+        <p>所持Pt・強化レベル・プレイ統計がすべて最初に戻ります。この操作は取り消せません。</p>
+        <div class="debug-btn-row">
+          <button id="confirm-reset-cancel" type="button" class="action-btn secondary">キャンセル</button>
+          <button id="confirm-reset-ok" type="button" class="action-btn danger">初期化する</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- トースト通知 -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <!-- 早期エラー捕捉（モジュール読込エラーも拾えるようにインライン先行登録） -->
+  <!-- 早期エラー捕捉（モジュール読込エラーやtry/catch例外もすべて捕捉） -->
   <script>
     (function () {
       window.__SHATEKI_ERRORS__ = [];
@@ -175,6 +233,9 @@
           window.__SHATEKI_ON_ERROR__(entry);
         }
       }
+      window.__SHATEKI_REPORT_ERROR__ = function (msg, detail) {
+        pushError('APP', String(msg), detail ? String(detail) : '');
+      };
       window.onerror = function (message, source, lineno, colno, error) {
         var loc = source ? source.split('/').pop() + ':' + lineno + ':' + colno : '';
         var stack = error && error.stack ? ' | ' + String(error.stack).split('\n')[0] : '';
