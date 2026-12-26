@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="縁日射的">
+  <meta name="theme-color" content="#261426">
+  <title>縁日射的プロトタイプ</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 上部（約58%）：射的ステージ（Canvas） -->
+    <section id="stage-section" class="stage-section" aria-label="射的ステージ">
+      <canvas id="game-canvas"></canvas>
+      <div id="stage-hint" class="stage-hint" aria-live="polite"></div>
+    </section>
+
+    <!-- 中部（約8%）：最小限のステータスバー -->
+    <section id="status-bar" class="status-bar" aria-label="ステータスバー">
+      <div class="reload-box" aria-label="装填ゲージ">
+        <div class="reload-label-row">
+          <span class="reload-title">装填</span>
+          <span id="reload-status-text" class="reload-state">準備OK</span>
+        </div>
+        <div class="reload-track">
+          <div id="reload-fill" class="reload-fill"></div>
+        </div>
+      </div>
+
+      <div class="drop-counter" aria-label="落下数">
+        <span class="counter-label">落下</span>
+        <span id="drop-count" class="counter-value">0</span>
+      </div>
+
+      <div class="status-actions">
+        <button id="mode-toggle-btn" type="button" class="mini-btn" aria-label="操作モード切替">
+          モードA
+        </button>
+        <button id="reset-prizes-btn" type="button" class="mini-btn" aria-label="景品リセット">
+          リセット
+        </button>
+        <button id="debug-toggle-btn" type="button" class="mini-btn debug-btn" aria-label="デバッグ調整を開く">
+          調整<span id="error-badge" class="error-badge hidden" aria-hidden="true">!</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 下部（約34%）：操作エリア -->
+    <section id="control-area" class="control-area" aria-label="操作エリア">
+      <!-- モードA：トラックパッド照準＋発射ボタン -->
+      <div id="mode-a-panel" class="mode-a-panel">
+        <div id="trackpad" class="trackpad" role="application" aria-label="照準トラックパッド">
+          <div class="trackpad-grid"></div>
+          <div class="trackpad-guide">
+            <span class="guide-main">指でなぞって照準</span>
+            <span class="guide-sub">景品の上端25%が狙い目</span>
+          </div>
+          <div id="trackpad-touch-indicator" class="touch-indicator hidden"></div>
+        </div>
+
+        <div class="fire-column">
+          <button id="fire-btn" type="button" class="fire-btn" aria-label="長押しで息止め、離して撃つ">
+            <span class="fire-btn-ring"></span>
+            <span id="fire-btn-label" class="fire-btn-label">撃つ</span>
+            <span id="fire-btn-sub" class="fire-btn-sub">長押し:息止め</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- モードB：オフセット直接照準（片手向け）ガイド -->
+      <div id="mode-b-panel" class="mode-b-panel hidden">
+        <div class="mode-b-card">
+          <p class="mode-b-title">モードB：オフセット直接照準（片手向け）</p>
+          <p class="mode-b-desc">
+            上のステージ画面を直接ドラッグすると、<br>
+            指の <strong>約60px上</strong> に照準が表示されます。<br>
+            狙いを定めて指を離すと発射します。
+          </p>
+          <p class="mode-b-tip">※ ドラッグ中に指をゆっくり止めると息止めで安定します</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 折りたたみ式デバッグ調整パネル（スマホ操作専用オーバーレイ） -->
+    <aside id="debug-overlay" class="debug-overlay hidden" role="dialog" aria-modal="true" aria-label="デバッグ調整パネル">
+      <div class="debug-sheet">
+        <header class="debug-header">
+          <h2>調整・エラーログ</h2>
+          <button id="debug-close-btn" type="button" class="debug-close-btn" aria-label="閉じる">✕</button>
+        </header>
+
+        <div class="debug-body">
+          <div class="slider-group">
+            <div class="slider-row">
+              <label for="slider-sensitivity">照準感度</label>
+              <output id="val-sensitivity">1.35</output>
+            </div>
+            <input id="slider-sensitivity" type="range" min="0.50" max="3.00" step="0.05" value="1.35">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-row">
+              <label for="slider-sway">手ブレの強さ</label>
+              <output id="val-sway">1.00</output>
+            </div>
+            <input id="slider-sway" type="range" min="0.00" max="2.50" step="0.05" value="1.00">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-row">
+              <label for="slider-power">弾の威力</label>
+              <output id="val-power">1.00</output>
+            </div>
+            <input id="slider-power" type="range" min="0.50" max="2.50" step="0.05" value="1.00">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-row">
+              <label for="slider-reload">装填時間 (秒)</label>
+              <output id="val-reload">0.85</output>
+            </div>
+            <input id="slider-reload" type="range" min="0.30" max="1.80" step="0.05" value="0.85">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-row">
+              <label for="slider-drop">弾道ドロップ量 (px)</label>
+              <output id="val-drop">14</output>
+            </div>
+            <input id="slider-drop" type="range" min="0" max="40" step="1" value="14">
+          </div>
+
+          <div class="debug-btn-row">
+            <button id="copy-params-btn" type="button" class="action-btn primary">現在値をコピー</button>
+            <button id="reset-params-btn" type="button" class="action-btn secondary">初期値に戻す</button>
+          </div>
+
+          <div class="error-log-section">
+            <div class="error-log-header">
+              <span>エラーログ (<span id="error-count">0</span>)</span>
+              <div class="error-log-actions">
+                <button id="copy-errors-btn" type="button" class="small-action-btn">ログをコピー</button>
+                <button id="clear-errors-btn" type="button" class="small-action-btn">クリア</button>
+              </div>
+            </div>
+            <pre id="error-log-output" class="error-log-output">エラーはありません</pre>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- コピー完了などのトースト通知 -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- 早期エラー捕捉（モジュール読込エラーも拾えるようにインライン先行登録） -->
+  <script>
+    (function () {
+      window.__SHATEKI_ERRORS__ = [];
+      function pushError(kind, msg, detail) {
+        var now = new Date();
+        var ts = now.toTimeString().slice(0, 8);
+        var entry = '[' + ts + '] ' + kind + ': ' + msg + (detail ? ' (' + detail + ')' : '');
+        window.__SHATEKI_ERRORS__.unshift(entry);
+        if (window.__SHATEKI_ERRORS__.length > 30) {
+          window.__SHATEKI_ERRORS__.length = 30;
+        }
+        if (typeof window.__SHATEKI_ON_ERROR__ === 'function') {
+          window.__SHATEKI_ON_ERROR__(entry);
+        }
+      }
+      window.onerror = function (message, source, lineno, colno, error) {
+        var loc = source ? source.split('/').pop() + ':' + lineno + ':' + colno : '';
+        var stack = error && error.stack ? ' | ' + String(error.stack).split('\n')[0] : '';
+        pushError('ERROR', String(message), loc + stack);
+        return false;
+      };
+      window.onunhandledrejection = function (event) {
+        var reason = event && event.reason;
+        var msg = reason instanceof Error ? reason.message : String(reason);
+        pushError('PROMISE', msg, reason && reason.stack ? String(reason.stack).split('\n')[0] : '');
+      };
+    })();
+  </script>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
