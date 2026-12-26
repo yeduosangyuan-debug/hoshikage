@@ -116,9 +116,9 @@ export class ShopController {
     );
 
     const catLabelMap = {
-      gun: '銃本体',
-      ammo: '弾丸',
-      stall: '屋台',
+      gun: '🔫 銃',
+      press: '🗜️ プレス機',
+      stall: '🏮 屋台',
     };
 
     const html = items

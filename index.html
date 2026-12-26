@@ -16,13 +16,39 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- 上部（約58%）：射的ステージ（Canvas） -->
+    <!-- 上部（約54%）：射的ステージ（Canvas）＋ 銃横の装填弾スペックHUD -->
     <section id="stage-section" class="stage-section" aria-label="射的ステージ">
       <canvas id="game-canvas"></canvas>
       <div id="stage-hint" class="stage-hint" aria-live="polite"></div>
+
+      <!-- 装填中の弾スペックHUD（銃の左横・タップ透過） -->
+      <div id="ammo-hud-box" class="ammo-hud-box" aria-label="装填中の弾スペック">
+        <div class="ammo-hud-row">
+          <span id="ammo-hud-name" class="ammo-hud-name">標準コルク弾</span>
+          <span id="ammo-hud-status" class="ammo-status-pill status-optimal">適正</span>
+        </div>
+        <div id="ammo-hud-meta" class="ammo-hud-meta">1.0kg ×1.0</div>
+      </div>
     </section>
 
-    <!-- 中部（約8%）：所持Pt・装填ゲージ・強化ショップ・操作切替 -->
+    <!-- 回収ピット（景品トレイ）：売却してPt化するか、圧縮して次弾にするかを選ぶ -->
+    <section id="pit-bar" class="pit-bar" aria-label="回収ピット">
+      <div class="pit-tray">
+        <div class="pit-tray-head">
+          <span class="pit-title">回収ピット</span>
+          <span id="pit-count" class="pit-count">0/6</span>
+        </div>
+        <div id="pit-slots" class="pit-slots">
+          <span class="pit-empty-text">落ちた景品がここに溜まります</span>
+        </div>
+      </div>
+      <div class="pit-actions">
+        <button id="pit-sell-btn" type="button" class="pit-btn sell-btn" disabled>💰 売却</button>
+        <button id="pit-compress-btn" type="button" class="pit-btn compress-btn" disabled>🗜️ 圧縮</button>
+      </div>
+    </section>
+
+    <!-- 中部：所持Pt・装填ゲージ・強化ショップ・操作切替 -->
     <section id="status-bar" class="status-bar" aria-label="ステータスバー">
       <div class="points-box" aria-label="所持ポイント">
         <div class="points-top-row">
@@ -54,7 +80,7 @@
       </div>
     </section>
 
-    <!-- 下部（約34%）：操作エリア -->
+    <!-- 下部：操作エリア -->
     <section id="control-area" class="control-area" aria-label="操作エリア">
       <!-- モードA：トラックパッド照準＋発射ボタン -->
       <div id="mode-a-panel" class="mode-a-panel hidden">
@@ -81,10 +107,10 @@
         <div class="mode-b-card">
           <p class="mode-b-title">モードB：オフセット直接照準（片手向け）</p>
           <p class="mode-b-desc">
-            上のステージ画面を直接ドラッグすると、指の <strong>約60px上</strong> に照準が出ます。<br>
-            狙いを定めて指を離すと発射します。
+            上のステージを直接ドラッグ（指の <strong>約60px上</strong> に照準）→ 離して発射。<br>
+            落ちた景品はピットで <strong>💰売却</strong> か <strong>🗜️圧縮弾</strong> に！
           </p>
-          <p class="mode-b-tip">上1/5でハイショット（後ろ倒れ） ／ 下1/5でローショット（前倒れ）</p>
+          <p class="mode-b-tip">紙木:横スピン ／ 硝子:飛散ショック ／ 金属:高密度貫通</p>
         </div>
       </div>
     </section>
@@ -120,7 +146,7 @@
             <div class="debug-section-title">テスト補助 &amp; サウンド</div>
             <div class="debug-btn-row">
               <button id="add-1k-btn" type="button" class="action-btn test-pt">+1,000 Pt</button>
-              <button id="add-100k-btn" type="button" class="action-btn test-pt">+100,000 Pt</button>
+              <button id="add-50k-btn" type="button" class="action-btn test-pt">+50,000 Pt</button>
               <button id="mute-toggle-btn" type="button" class="action-btn secondary">音: ON</button>
             </div>
           </div>

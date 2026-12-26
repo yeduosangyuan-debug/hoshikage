@@ -1,21 +1,25 @@
 import { DEFAULT_CONTROL_MODE } from '../config/prizes.js';
 import { createInitialUpgradeLevels, UPGRADE_DEFS } from '../config/upgrades.js';
 
-export const SAVE_STORAGE_KEY = 'ennichi_shateki_save_v1';
+export const SAVE_STORAGE_KEY = 'ennichi_shateki_save_v2';
 
 /**
- * 初期セーブデータを生成する
+ * 初期セーブデータを生成する（ピット内景品・装填中の圧縮弾も含む）
  */
 export function createDefaultSaveData() {
   return {
-    version: 1,
+    version: 2,
     points: 0,
     totalPoints: 0,
     upgrades: createInitialUpgradeLevels(),
+    pitItems: [],
+    loadedAmmo: null,
     stats: {
       shotsFired: 0,
       hits: 0,
       drops: 0,
+      compressedShots: 0,
+      soldCount: 0,
       maxChain: 0,
       shelfClears: 0,
       playTimeSec: 0,
@@ -35,9 +39,6 @@ function reportRuntimeError(context, err) {
   }
 }
 
-/**
- * 保存データを安全にサニタイズ＆マイグレーションする
- */
 function sanitizeSaveData(raw) {
   const base = createDefaultSaveData();
   if (!raw || typeof raw !== 'object') return base;
@@ -55,10 +56,36 @@ function sanitizeSaveData(raw) {
     }
   }
 
+  if (Array.isArray(raw.pitItems)) {
+    base.pitItems = raw.pitItems
+      .filter((it) => it && typeof it === 'object' && typeof it.type === 'string')
+      .slice(0, 20)
+      .map((it) => ({
+        uid: Math.floor(num(it.uid, 1)),
+        type: String(it.type),
+        name: String(it.name || it.type),
+        shortName: String(it.shortName || String(it.name || '品').slice(0, 1)),
+        material: String(it.material || 'paper'),
+        materialGroup: String(it.materialGroup || 'paper_wood'),
+        mass: Math.max(0.2, num(it.mass, 0.8)),
+        basePt: Math.max(1, Math.floor(num(it.basePt, 10))),
+        sellPt: Math.max(1, Math.floor(num(it.sellPt, num(it.basePt, 10)))),
+        bonusTags: Array.isArray(it.bonusTags) ? it.bonusTags.map(String).slice(0, 4) : [],
+        color: String(it.color || '#d49a62'),
+        accent: String(it.accent || '#ffd479'),
+      }));
+  }
+
+  if (raw.loadedAmmo && typeof raw.loadedAmmo === 'object' && raw.loadedAmmo.isCompressed) {
+    base.loadedAmmo = { ...raw.loadedAmmo };
+  }
+
   if (raw.stats && typeof raw.stats === 'object') {
     base.stats.shotsFired = Math.floor(num(raw.stats.shotsFired, 0));
     base.stats.hits = Math.floor(num(raw.stats.hits, 0));
     base.stats.drops = Math.floor(num(raw.stats.drops, 0));
+    base.stats.compressedShots = Math.floor(num(raw.stats.compressedShots, 0));
+    base.stats.soldCount = Math.floor(num(raw.stats.soldCount, 0));
     base.stats.maxChain = Math.floor(num(raw.stats.maxChain, 0));
     base.stats.shelfClears = Math.floor(num(raw.stats.shelfClears, 0));
     base.stats.playTimeSec = num(raw.stats.playTimeSec, 0);
@@ -72,9 +99,6 @@ function sanitizeSaveData(raw) {
   return base;
 }
 
-/**
- * localStorage 自動セーブ・ロード・リセット・JSONエクスポート管理
- */
 export class SaveManager {
   constructor(getSnapshot) {
     this.getSnapshot = getSnapshot;

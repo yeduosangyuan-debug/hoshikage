@@ -71,14 +71,29 @@ export class AudioEngine {
   }
 
   /**
-   * 弾種 Tier 0〜3 別発射音（コルク→硬化ゴム→ビー玉→鋼鉄球で明確に重厚・豪華に変化）
+   * 発射音（標準コルク弾／紙木・ガラス・金属ブレンド圧縮弾の質量に応じて迫力が変化）
    */
-  playShoot(ammoTier = 0) {
+  playShoot(ammoOrTier = 0) {
     if (!this._ensureReady()) return;
     const now = this.ctx.currentTime;
 
-    if (ammoTier === 0) {
-      // Tier 0 コルク弾：「ポンッ！」
+    let level = 0;
+    if (ammoOrTier && typeof ammoOrTier === 'object') {
+      if (!ammoOrTier.isCompressed) {
+        level = 0;
+      } else if (ammoOrTier.primaryMaterial === 'metal' || ammoOrTier.totalMass >= 4.0) {
+        level = 3;
+      } else if (ammoOrTier.primaryMaterial === 'glass' || ammoOrTier.totalMass >= 2.2) {
+        level = 2;
+      } else {
+        level = 1;
+      }
+    } else {
+      level = Number(ammoOrTier) || 0;
+    }
+
+    if (level === 0) {
+      // 標準コルク弾：「ポンッ！」
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
@@ -93,8 +108,8 @@ export class AudioEngine {
       osc.start(now);
       osc.stop(now + 0.13);
       this._playNoiseBurst(now, 0.045, 1100, 'bandpass', 1.4, 0.28);
-    } else if (ammoTier === 1) {
-      // Tier 1 硬化ゴム弾：「バシュッ／ボッ！」（締まった中低音パンチ）
+    } else if (level === 1) {
+      // 紙・木圧縮弾：「バシュッ／ボッ！」
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
@@ -109,8 +124,8 @@ export class AudioEngine {
       osc.start(now);
       osc.stop(now + 0.15);
       this._playNoiseBurst(now, 0.06, 900, 'bandpass', 1.1, 0.34);
-    } else if (ammoTier === 2) {
-      // Tier 2 ビー玉：「パキンッ／ヒュン！」（高圧エア＋ガラス加速の鋭さ）
+    } else if (level === 2) {
+      // ガラス／中重量圧縮弾：「パキンッ／ヒュン！」
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sawtooth';
@@ -130,7 +145,6 @@ export class AudioEngine {
       osc.start(now);
       osc.stop(now + 0.16);
 
-      // ガラスの鋭い高音キィン
       const ping = this.ctx.createOscillator();
       const pg = this.ctx.createGain();
       ping.type = 'sine';
@@ -144,7 +158,7 @@ export class AudioEngine {
       ping.stop(now + 0.11);
       this._playNoiseBurst(now, 0.065, 2200, 'bandpass', 1.2, 0.32);
     } else {
-      // Tier 3 鋼鉄球：「ズドンッ！」（重低音サブインパクト＋金属砲身共鳴）
+      // 金属／超重量圧縮弾：「ズドンッ！」
       const sub = this.ctx.createOscillator();
       const sg = this.ctx.createGain();
       sub.type = 'sine';
@@ -169,9 +183,87 @@ export class AudioEngine {
       mg.connect(this.ctx.destination);
       metal.start(now);
       metal.stop(now + 0.14);
-
       this._playNoiseBurst(now, 0.11, 680, 'lowpass', 0.9, 0.44);
     }
+  }
+
+  /**
+   * プレス機で景品を押し固める圧縮SE：「ギューン→ガシャン！」
+   */
+  playCompress() {
+    if (!this._ensureReady()) return;
+    const now = this.ctx.currentTime;
+
+    // 1. 圧縮ノイズ（ギュッ）
+    this._playNoiseBurst(now, 0.08, 620, 'bandpass', 1.2, 0.26);
+
+    // 2. 重厚な「ガシャン！」ロック音（65ms後）
+    const t = now + 0.065;
+    const thud = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(170, t);
+    thud.frequency.exponentialRampToValueAtTime(48, t + 0.14);
+    tg.gain.setValueAtTime(0.48, t);
+    tg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    thud.connect(tg);
+    tg.connect(this.ctx.destination);
+    thud.start(t);
+    thud.stop(t + 0.17);
+
+    const clang = this.ctx.createOscillator();
+    const cg = this.ctx.createGain();
+    clang.type = 'square';
+    clang.frequency.setValueAtTime(860, t);
+    clang.frequency.exponentialRampToValueAtTime(520, t + 0.09);
+    cg.gain.setValueAtTime(0.16, t);
+    cg.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    clang.connect(cg);
+    cg.connect(this.ctx.destination);
+    clang.start(t);
+    clang.stop(t + 0.11);
+    this._playNoiseBurst(t, 0.06, 2200, 'bandpass', 1.8, 0.28);
+  }
+
+  /**
+   * ガラス圧縮弾の飛散ショック音：「パリンッ・シャラン！」
+   */
+  playGlassShatter() {
+    if (!this._ensureReady()) return;
+    const now = this.ctx.currentTime;
+    [2450, 3280, 4420, 5600].forEach((f, idx) => {
+      const t = now + idx * 0.018;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f + (Math.random() - 0.5) * 180, t);
+      g.gain.setValueAtTime(0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    });
+    this._playNoiseBurst(now, 0.08, 4800, 'highpass', 1.0, 0.24);
+  }
+
+  /**
+   * 金属圧縮弾の貫通音：「キィンッ！」
+   */
+  playPierce() {
+    if (!this._ensureReady()) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1900, now);
+    osc.frequency.exponentialRampToValueAtTime(640, now + 0.12);
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.14);
   }
 
   /**

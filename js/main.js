@@ -11,6 +11,7 @@ import {
   inspectAimTarget,
   stepPhysics,
 } from './engine/physics.js';
+import { evaluateAmmoBallistics, PitManager } from './engine/pit.js';
 import { AudioEngine } from './engine/audio.js';
 import { InputController } from './engine/input.js';
 import { StageRenderer } from './engine/renderer.js';
@@ -25,6 +26,16 @@ const BASE_SWAY_Y = 9.2;
 // ==================== DOM参照 ====================
 const canvas = document.getElementById('game-canvas');
 const stageHint = document.getElementById('stage-hint');
+const ammoHudBoxEl = document.getElementById('ammo-hud-box');
+const ammoHudNameEl = document.getElementById('ammo-hud-name');
+const ammoHudMetaEl = document.getElementById('ammo-hud-meta');
+const ammoHudStatusEl = document.getElementById('ammo-hud-status');
+
+const pitSlotsEl = document.getElementById('pit-slots');
+const pitCountEl = document.getElementById('pit-count');
+const pitSellBtn = document.getElementById('pit-sell-btn');
+const pitCompressBtn = document.getElementById('pit-compress-btn');
+
 const pointsValueEl = document.getElementById('points-value');
 const ammoLabelEl = document.getElementById('ammo-label');
 const reloadFill = document.getElementById('reload-fill');
@@ -54,7 +65,7 @@ const shopListEl = document.getElementById('shop-list');
 const debugOverlay = document.getElementById('debug-overlay');
 const debugCloseBtn = document.getElementById('debug-close-btn');
 const add1kBtn = document.getElementById('add-1k-btn');
-const add100kBtn = document.getElementById('add-100k-btn');
+const add50kBtn = document.getElementById('add-50k-btn');
 const muteToggleBtn = document.getElementById('mute-toggle-btn');
 const statsSummaryEl = document.getElementById('stats-summary');
 const copyParamsBtn = document.getElementById('copy-params-btn');
@@ -106,10 +117,9 @@ function reportAppError(context, err) {
   }
 }
 
-// ==================== セーブ・経済・強化状態の初期化 ====================
+// ==================== セーブ・ピット・強化状態の初期化 ====================
 const tuning = { ...DEFAULT_TUNING };
 
-let saveManager = null;
 const progress = {
   points: 0,
   totalPoints: 0,
@@ -118,16 +128,23 @@ const progress = {
   settings: { mode: 'B', muted: false },
 };
 
-saveManager = new SaveManager(() => ({
-  points: progress.points,
-  totalPoints: progress.totalPoints,
-  upgrades: { ...progress.upgrades },
-  stats: { ...progress.stats },
-  settings: {
-    mode: input ? input.mode : progress.settings.mode,
-    muted: audio ? audio.muted : progress.settings.muted,
-  },
-}));
+let pit = new PitManager();
+
+const saveManager = new SaveManager(() => {
+  const pitSnapshot = pit.serialize();
+  return {
+    points: progress.points,
+    totalPoints: progress.totalPoints,
+    upgrades: { ...progress.upgrades },
+    pitItems: pitSnapshot.pitItems,
+    loadedAmmo: pitSnapshot.loadedAmmo,
+    stats: { ...progress.stats },
+    settings: {
+      mode: input ? input.mode : progress.settings.mode,
+      muted: audio ? audio.muted : progress.settings.muted,
+    },
+  };
+});
 
 function applyLoadedSave(data) {
   progress.points = data.points;
@@ -135,6 +152,7 @@ function applyLoadedSave(data) {
   progress.upgrades = { ...data.upgrades };
   progress.stats = { ...data.stats };
   progress.settings = { ...data.settings };
+  pit = new PitManager(data.pitItems, data.loadedAmmo);
 }
 
 applyLoadedSave(saveManager.load());
@@ -143,7 +161,6 @@ function getEffectiveStats() {
   return computeEffectiveStats(tuning, progress.upgrades);
 }
 
-// 棚の初期化
 const initialEff = getEffectiveStats();
 const initialPrizes = createShelfPrizes(false, {
   prizeGrade: initialEff.prizeGrade,
@@ -175,6 +192,7 @@ const state = {
   isLowHover: false,
   gunRecoil: 0,
   gunCockAnim: 0,
+  lastFiredAmmo: null,
   particles: [],
   rings: [],
   popups: [],
@@ -191,6 +209,14 @@ renderer.resize();
 const hud = new HudController({
   pointsEl: pointsValueEl,
   ammoLabelEl,
+  ammoHudBoxEl,
+  ammoHudNameEl,
+  ammoHudMetaEl,
+  ammoHudStatusEl,
+  pitSlotsEl,
+  pitCountEl,
+  sellBtnEl: pitSellBtn,
+  compressBtnEl: pitCompressBtn,
   reloadFillEl: reloadFill,
   reloadStatusEl: reloadStatusText,
   fireBtnEl: fireBtn,
@@ -227,7 +253,22 @@ const shop = new ShopController({
   onBuy: (upgradeId) => handlePurchaseUpgrade(upgradeId),
 });
 
-// ==================== ポイント加算 & 強化購入 ====================
+// ==================== 状態同期ヘルパー ====================
+function syncPitAndAmmoUI() {
+  const eff = getEffectiveStats();
+  const activeAmmo = pit.getActiveAmmo();
+  const ballistics = evaluateAmmoBallistics(activeAmmo, tuning.bulletDrop, eff.launchCapacity);
+
+  hud.updateAmmoHud(activeAmmo, ballistics);
+  hud.updatePit({
+    items: pit.getItems(),
+    pitCapacity: eff.pitCapacity,
+    totalSellPt: pit.getTotalSellValue(),
+    pressCapacity: eff.pressCapacity,
+    hasCompressedAmmo: pit.hasCompressedAmmo(),
+  });
+}
+
 function addPoints(amount, animate = true) {
   const delta = Math.max(0, Math.round(amount || 0));
   if (delta <= 0) return;
@@ -262,6 +303,72 @@ function refreshShelfWithCurrentUpgrades(animate = true, hintMessage = '') {
   }
 }
 
+// ==================== 回収ピット操作（売却／圧縮） ====================
+pitSellBtn.addEventListener('click', () => {
+  try {
+    audio.unlock();
+    const { soldCount, earnedPt } = pit.sellAll();
+    if (soldCount <= 0) return;
+
+    progress.stats.soldCount += soldCount;
+    addPoints(earnedPt, true);
+    audio.playPurchase();
+    audio.vibrate([12, 16, 20]);
+    syncPitAndAmmoUI();
+    saveManager.saveNow();
+
+    spawnPopup(
+      STAGE_CONFIG.width * 0.5,
+      STAGE_CONFIG.height - 92,
+      `💰 売却 +${formatPoints(earnedPt)} Pt`,
+      '#ffe57a',
+      19,
+      'rgba(255, 212, 70, 0.9)'
+    );
+    hud.showStageHint(`${soldCount}個を売却して +${formatPoints(earnedPt)} Pt！`);
+  } catch (err) {
+    reportAppError('PitSellError', err);
+  }
+});
+
+pitCompressBtn.addEventListener('click', () => {
+  try {
+    audio.unlock();
+    const eff = getEffectiveStats();
+    const res = pit.compress(eff.pressCapacity, eff.pressDensityMul);
+    if (!res.ok) {
+      if (res.reason === 'already_loaded') {
+        hud.showToast('圧縮弾がすでに装填されています');
+      }
+      return;
+    }
+
+    audio.playCompress();
+    audio.vibrate([22, 18, 28]);
+    state.gunCockAnim = 1.0;
+    addScreenShake(2.6);
+    syncPitAndAmmoUI();
+    saveManager.saveNow();
+
+    const ballistics = evaluateAmmoBallistics(res.ammo, tuning.bulletDrop, eff.launchCapacity);
+    spawnPopup(
+      STAGE_CONFIG.width * 0.5,
+      STAGE_CONFIG.height - 96,
+      `🗜️ ${res.ammo.name} [${res.ammo.materialSummary}]`,
+      '#9be8ff',
+      16,
+      'rgba(110, 220, 255, 0.85)'
+    );
+    hud.showStageHint(
+      `${res.usedCount}個を圧縮装填！ (${res.ammo.totalMass.toFixed(1)}kg / ${ballistics.statusLabel})`,
+      2200
+    );
+  } catch (err) {
+    reportAppError('PitCompressError', err);
+  }
+});
+
+// ==================== 強化ショップ購入 ====================
 function handlePurchaseUpgrade(upgradeId) {
   try {
     audio.unlock();
@@ -279,8 +386,8 @@ function handlePurchaseUpgrade(upgradeId) {
 
     const eff = getEffectiveStats();
     hud.updatePoints(progress.points, false);
-    hud.updateAmmoLabel(eff.ammo.shortName);
     updateShopAvailability();
+    syncPitAndAmmoUI();
 
     if (upgradeId === 'reload' && state.reloadElapsed >= eff.reloadTime) {
       state.reloadElapsed = eff.reloadTime;
@@ -288,11 +395,18 @@ function handlePurchaseUpgrade(upgradeId) {
     }
 
     if (upgradeId === 'prizeGrade') {
-      refreshShelfWithCurrentUpgrades(true, `新景品グレード Lv.${currentLv + 1} 解放！`);
+      refreshShelfWithCurrentUpgrades(true, `景品グレード Lv.${currentLv + 1} 解放！`);
     } else if (upgradeId === 'restock') {
-      refreshShelfWithCurrentUpgrades(true, `棚容量 ${eff.shelfCapacity}個 / 補充 ${eff.restockDelay.toFixed(2)}秒`);
-    } else if (upgradeId === 'ammoTier') {
-      hud.showStageHint(`弾種ランクアップ：${eff.ammo.name}！`);
+      refreshShelfWithCurrentUpgrades(
+        true,
+        `陳列数 ${eff.shelfCapacity}個 / 補充 ${eff.restockDelay.toFixed(2)}秒`
+      );
+    } else if (upgradeId === 'gunPower') {
+      hud.showStageHint(`射出パワー強化：適正質量 ${eff.launchCapacity.toFixed(1)}kg！`);
+    } else if (upgradeId === 'pressCap') {
+      hud.showStageHint(`プレス機強化：最大 ${eff.pressCapacity}個まで圧縮可能！`);
+    } else if (upgradeId === 'pitCap') {
+      hud.showStageHint(`ピット容量拡大：上限 ${eff.pitCapacity}個！`);
     }
 
     saveManager.saveNow();
@@ -310,25 +424,39 @@ function tryFireShot() {
   if (world.activeBullet && !world.activeBullet.resolved) return;
 
   const eff = getEffectiveStats();
+  // 装填中の弾を消費し、撃ち切った次は自動で無料の標準コルク弾に戻る（詰み防止）
+  const firedAmmo = pit.consumeActiveAmmoForShot();
+  const ballistics = evaluateAmmoBallistics(firedAmmo, tuning.bulletDrop, eff.launchCapacity);
+  const totalBulletPower = eff.baseBulletPower * firedAmmo.powerMultiplier;
+
   const normX = (state.reticleX - STAGE_CONFIG.width * 0.5) / (STAGE_CONFIG.width * 0.5);
   const muzzleX = STAGE_CONFIG.muzzleOrigin.x + normX * 22;
   const muzzleY = STAGE_CONFIG.muzzleOrigin.y - 54;
 
   world.activeBullet = createBullet(state.reticleX, state.reticleY, muzzleX, muzzleY, {
-    drop: tuning.bulletDrop,
-    power: eff.bulletPower,
-    ammoSpec: eff.ammo,
+    drop: ballistics.effectiveDrop,
+    power: totalBulletPower,
+    ammoSpec: firedAmmo,
   });
 
+  state.lastFiredAmmo = firedAmmo;
   progress.stats.shotsFired += 1;
+  if (firedAmmo.isCompressed) {
+    progress.stats.compressedShots += 1;
+    saveManager.scheduleSave(400);
+  }
+
   state.reloadReady = false;
   state.reloadElapsed = 0;
 
   state.gunRecoil = 1.0;
-  addScreenShake(2.8 + eff.ammo.tier * 1.1);
-  spawnMuzzleSmoke(muzzleX, muzzleY, eff.ammo.tier);
-  audio.playShoot(eff.ammo.tier);
-  audio.vibrate(14 + eff.ammo.tier * 5);
+  const heavyKick = firedAmmo.isCompressed ? Math.min(3.8, firedAmmo.totalMass * 0.75) : 0;
+  addScreenShake(2.8 + heavyKick);
+  spawnMuzzleSmoke(muzzleX, muzzleY, firedAmmo);
+  audio.playShoot(firedAmmo);
+  audio.vibrate(firedAmmo.isCompressed ? 24 : 15);
+
+  syncPitAndAmmoUI();
 }
 
 // ==================== 固定60Hz物理・演出更新 ====================
@@ -339,11 +467,11 @@ function fixedUpdate(dt) {
 
   const eff = getEffectiveStats();
 
-  // 1. 息止め補間（安定性強化でブレ軽減率がさらに向上）
+  // 1. 息止め補間（安定性強化を反映）
   const targetBreath = input.isHoldingBreath ? eff.breathSwayRatio : 1.0;
   state.breathFactor += (targetBreath - state.breathFactor) * Math.min(1, dt * 11);
 
-  // 2. 8の字リサージュ曲線＋微ノイズによる手ブレ（安定性強化を反映）
+  // 2. 8の字リサージュ曲線＋微ノイズによる手ブレ
   const t = state.time;
   const swayAmp = eff.swayStrength * state.breathFactor;
   const noiseX = Math.sin(t * 3.7 + 0.4) * 0.18 + Math.sin(t * 6.1 + 1.9) * 0.08;
@@ -381,7 +509,7 @@ function fixedUpdate(dt) {
     state.shakeY = 0;
   }
 
-  // 6. 装填（コッキング）進行（装填速度強化を反映）
+  // 6. 装填進行
   if (!state.reloadReady) {
     state.reloadElapsed += dt;
     if (state.reloadElapsed >= eff.reloadTime) {
@@ -415,12 +543,19 @@ function handlePhysicsEvent(ev) {
   if (ev.type === 'hit') {
     progress.stats.hits += 1;
     const isCritical = ev.isHighShot || ev.isLowShot;
+    const ammo = ev.ammoSpec;
+    const punchTier =
+      ammo && ammo.isCompressed ? (ammo.totalMass >= 3.5 ? 3 : ammo.totalMass >= 1.8 ? 2 : 1) : 0;
+
     state.hitstopTimer = isCritical ? 0.05 : 0.03;
-    addScreenShake((isCritical ? 5.0 : 2.8) + (ev.ammoTier || 0) * 0.7);
-    audio.playHit(ev.material, isCritical, ev.ammoTier || 0);
+    addScreenShake((isCritical ? 5.0 : 2.8) + punchTier * 0.7);
+    audio.playHit(ev.material, isCritical, punchTier);
     audio.vibrate(isCritical ? [20, 20, 32] : 22);
 
-    if (ev.isHighShot) {
+    if (ev.isPiercedHit) {
+      spawnSweetSparks(ev.x, ev.y, ['#ffffff', '#ffe07a', '#ff9e44']);
+      spawnPopup(ev.x, ev.y - 18, 'PIERCE!', '#ffe07a', 15, 'rgba(255, 224, 122, 0.85)');
+    } else if (ev.isHighShot) {
       spawnSweetSparks(ev.x, ev.y, ['#fff5b8', '#ffd447', '#ffae33']);
       spawnPopup(ev.x, ev.y - 16, 'HIGH SHOT!', '#ffe066', 15, 'rgba(255, 210, 60, 0.75)');
     } else if (ev.isLowShot) {
@@ -432,6 +567,26 @@ function handlePhysicsEvent(ev) {
     } else {
       spawnHitDust(ev.x, ev.y, '#fff0cc', 8);
     }
+
+    if (ev.hasSpinBoost && !ev.isPiercedHit) {
+      spawnHitDust(ev.x, ev.y, '#ffd479', 7);
+    }
+  } else if (ev.type === 'glass_shock') {
+    audio.playGlassShatter();
+    spawnGlassShards(ev.x, ev.y);
+    addScreenShake(4.2);
+    if (ev.affectedCount > 0) {
+      spawnPopup(
+        ev.x,
+        ev.y - 34,
+        `SHATTER! ×${ev.affectedCount}`,
+        '#9be8ff',
+        14,
+        'rgba(120, 232, 255, 0.85)'
+      );
+    }
+  } else if (ev.type === 'pierce') {
+    audio.playPierce();
   } else if (ev.type === 'miss') {
     audio.playMiss();
     spawnCorkBounce(ev.x, ev.y);
@@ -442,7 +597,6 @@ function handlePhysicsEvent(ev) {
   } else if (ev.type === 'fall_start') {
     progress.stats.drops += 1;
 
-    // 連鎖数カウント
     let chainCount = 1;
     if (ev.chainId) {
       chainCount = (state.chainFallCounts.get(ev.chainId) || 0) + 1;
@@ -456,14 +610,25 @@ function handlePhysicsEvent(ev) {
       progress.stats.maxChain = chainCount;
     }
 
-    // 獲得Pt計算式: 基礎Pt × (1 + 0.35 × 連鎖数) × 一撃ボーナス × グラグラ追撃ボーナス
-    const chainBonusCount = chainCount >= 2 ? chainCount : 0;
-    const chainMul = 1 + 0.35 * chainBonusCount;
-    const oneShotMul = ev.isOneShot ? 1.5 : 1.0;
-    const wobbleMul = ev.isWobbleFinish ? 1.2 : 1.0;
-    const earnedPt = Math.max(1, Math.round(ev.basePoints * chainMul * oneShotMul * wobbleMul));
+    // 落ちた景品を回収ピットに格納（満杯時は溢れた分を自動売却してロスゼロ）
+    const eff = getEffectiveStats();
+    const pitResult = pit.addFallenPrize(
+      {
+        prize: ev.prize,
+        chainCount,
+        isOneShot: ev.isOneShot,
+        isWobbleFinish: ev.isWobbleFinish,
+      },
+      eff.pitCapacity
+    );
 
-    addPoints(earnedPt, true);
+    if (!pitResult.stored && pitResult.overflowAutoSoldPt > 0) {
+      progress.stats.soldCount += 1;
+      addPoints(pitResult.overflowAutoSoldPt, true);
+      hud.showStageHint(`ピット満杯！自動売却 +${formatPoints(pitResult.overflowAutoSoldPt)} Pt`);
+    }
+
+    syncPitAndAmmoUI();
     saveManager.scheduleSave();
 
     // 豪華な落下演出
@@ -473,31 +638,26 @@ function handlePhysicsEvent(ev) {
     audio.vibrate(chainCount >= 2 ? [18, 25, 30, 25, 40] : [20, 25, 32]);
     addScreenShake(chainCount >= 2 ? 5.6 : 4.2);
 
-    // 獲得Ptポップアップ（最前面）
+    // ピット収納ポップアップ（売却予想額＋ボーナス）
+    const item = pitResult.item;
+    const labelText = pitResult.stored
+      ? `IN PIT! (${formatPoints(item.sellPt)}Pt)`
+      : `満杯売却 +${formatPoints(item.sellPt)}Pt`;
     spawnPopup(
       ev.x,
       ev.y - 16,
-      `+${formatPoints(earnedPt)} Pt`,
-      '#ffe57a',
-      chainCount >= 2 ? 22 : 19,
-      'rgba(255, 215, 70, 0.9)'
+      labelText,
+      pitResult.stored ? '#a8f5c8' : '#ffe57a',
+      chainCount >= 2 ? 18 : 16,
+      'rgba(143, 240, 179, 0.85)'
     );
 
-    // ボーナスラベルを少し上に重ねて表示
-    const bonusTags = [];
-    if (chainCount >= 2) bonusTags.push(`${chainCount} CHAIN!`);
-    if (ev.isOneShot) bonusTags.push('ONE SHOT!');
-    if (ev.isWobbleFinish) bonusTags.push('FINISH!');
-    if (ev.fallDir === 'front' && bonusTags.length === 0) bonusTags.push('前倒れ!');
-
-    if (bonusTags.length > 0) {
-      const labelColor =
-        chainCount >= 2 ? '#ff8a4c' : ev.isOneShot ? '#9be8ff' : '#ffb86c';
+    if (item.bonusTags.length > 0) {
       spawnPopup(
         ev.x,
-        ev.y - 38,
-        bonusTags.join(' '),
-        labelColor,
+        ev.y - 36,
+        item.bonusTags.join(' '),
+        chainCount >= 2 ? '#ff8a4c' : '#9be8ff',
         14,
         'rgba(255, 160, 70, 0.75)'
       );
@@ -530,20 +690,55 @@ function handlePhysicsEvent(ev) {
 }
 
 // ==================== パーティクル・リング・ポップアップ演出 ====================
-function spawnMuzzleSmoke(x, y, ammoTier = 0) {
-  const count = 6 + ammoTier * 2;
+function spawnMuzzleSmoke(x, y, ammo) {
+  const isCompressed = Boolean(ammo && ammo.isCompressed);
+  const count = isCompressed ? 10 : 6;
   for (let i = 0; i < count; i++) {
     state.particles.push({
       kind: 'smoke',
       x: x + (Math.random() - 0.5) * 8,
       y: y + (Math.random() - 0.5) * 4,
-      vx: (Math.random() - 0.5) * (42 + ammoTier * 14),
-      vy: -35 - Math.random() * (45 + ammoTier * 16),
+      vx: (Math.random() - 0.5) * (isCompressed ? 64 : 42),
+      vy: -35 - Math.random() * (isCompressed ? 65 : 45),
       gravity: -10,
       size: 4 + Math.random() * 4,
-      color: ammoTier === 3 ? 'rgba(255, 232, 175, 0.62)' : 'rgba(245, 240, 232, 0.55)',
+      color: isCompressed ? 'rgba(255, 232, 185, 0.62)' : 'rgba(245, 240, 232, 0.55)',
       life: 0.28 + Math.random() * 0.16,
       maxLife: 0.44,
+    });
+  }
+}
+
+function spawnGlassShards(x, y) {
+  state.rings.push({
+    x,
+    y,
+    startRadius: 10,
+    endRadius: 118,
+    lineWidth: 3.4,
+    color: '#9beeff',
+    life: 0.38,
+    maxLife: 0.38,
+  });
+
+  const colors = ['#e6fdff', '#8ee6ff', '#48bce8', '#ffffff'];
+  for (let i = 0; i < 20; i++) {
+    const angle = (Math.PI * 2 * i) / 20 + (Math.random() - 0.5) * 0.25;
+    const speed = 85 + Math.random() * 145;
+    state.particles.push({
+      kind: 'shard',
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 35,
+      gravity: 280,
+      drag: 1.4,
+      size: 3.2 + Math.random() * 2.6,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 16,
+      color: colors[i % colors.length],
+      life: 0.45 + Math.random() * 0.25,
+      maxLife: 0.7,
     });
   }
 }
@@ -675,7 +870,7 @@ function spawnCorkBounce(x, y) {
 
 function spawnPopup(x, y, text, color, size, glow = '') {
   state.popups.push({
-    x: clamp(x, 64, STAGE_CONFIG.width - 64),
+    x: clamp(x, 68, STAGE_CONFIG.width - 68),
     y: clamp(y, 52, STAGE_CONFIG.height - 80),
     text,
     color,
@@ -752,9 +947,9 @@ function renderStatsSummary() {
   statsSummaryEl.innerHTML = `
     <div class="stat-item"><span>累計獲得</span><strong>${formatPoints(progress.totalPoints)} Pt</strong></div>
     <div class="stat-item"><span>総発射 / 命中</span><strong>${s.shotsFired} (${acc}%)</strong></div>
-    <div class="stat-item"><span>総落下数</span><strong>${s.drops} 個</strong></div>
+    <div class="stat-item"><span>総落下 / 売却</span><strong>${s.drops} / ${s.soldCount}</strong></div>
+    <div class="stat-item"><span>圧縮弾発射</span><strong>${s.compressedShots} 回</strong></div>
     <div class="stat-item"><span>最大連鎖</span><strong>${s.maxChain} CHAIN</strong></div>
-    <div class="stat-item"><span>棚一掃回数</span><strong>${s.shelfClears} 回</strong></div>
     <div class="stat-item"><span>プレイ時間</span><strong>${formatDuration(s.playTimeSec)}</strong></div>
   `;
 }
@@ -803,6 +998,7 @@ Object.entries(sliders).forEach(([key, cfg]) => {
       state.reloadElapsed = eff.reloadTime;
       state.reloadReady = true;
     }
+    syncPitAndAmmoUI();
   });
 });
 
@@ -833,12 +1029,12 @@ add1kBtn.addEventListener('click', () => {
   hud.showToast('+1,000 Pt 追加しました');
 });
 
-add100kBtn.addEventListener('click', () => {
+add50kBtn.addEventListener('click', () => {
   audio.unlock();
-  addPoints(100000, true);
+  addPoints(50000, true);
   saveManager.saveNow();
   renderStatsSummary();
-  hud.showToast('+100,000 Pt 追加しました');
+  hud.showToast('+50,000 Pt 追加しました');
 });
 
 muteToggleBtn.addEventListener('click', () => {
@@ -854,19 +1050,22 @@ muteToggleBtn.addEventListener('click', () => {
 resetParamsBtn.addEventListener('click', () => {
   Object.assign(tuning, DEFAULT_TUNING);
   syncSlidersFromTuning();
+  syncPitAndAmmoUI();
   hud.showToast('初期パラメータに戻しました');
 });
 
 copyParamsBtn.addEventListener('click', async () => {
   const eff = getEffectiveStats();
+  const ammo = pit.getActiveAmmo();
+  const ballistics = evaluateAmmoBallistics(ammo, tuning.bulletDrop, eff.launchCapacity);
   const payload = [
     `[縁日射的 調整パラメータ]`,
     `操作モード: モード${input.mode}`,
     `照準感度: ${tuning.aimSensitivity.toFixed(2)}`,
     `手ブレの強さ: ${tuning.swayStrength.toFixed(2)} (実効 ${eff.swayStrength.toFixed(2)})`,
-    `弾の威力: ${tuning.bulletPower.toFixed(2)} (実効 ${eff.bulletPower.toFixed(2)} / ${eff.ammo.name})`,
+    `弾の威力: ${tuning.bulletPower.toFixed(2)} (装填弾 ${ammo.name} / 総合×${(eff.gunPowerMul * ammo.powerMultiplier).toFixed(2)})`,
     `装填時間: ${tuning.reloadTime.toFixed(2)}秒 (実効 ${eff.reloadTime.toFixed(2)}秒)`,
-    `弾道ドロップ量: ${Math.round(tuning.bulletDrop)}px`,
+    `弾道ドロップ量: ${Math.round(tuning.bulletDrop)}px (現在 ${ballistics.effectiveDrop}px / ${ballistics.statusLabel})`,
   ].join('\n');
 
   const ok = await copyTextToClipboard(payload);
@@ -901,10 +1100,9 @@ confirmResetOk.addEventListener('click', () => {
     audio.setMuted(fresh.settings.muted);
     syncModeUI();
     syncMuteUI();
-    const eff = getEffectiveStats();
     hud.updatePoints(progress.points, false);
-    hud.updateAmmoLabel(eff.ammo.shortName);
     updateShopAvailability();
+    syncPitAndAmmoUI();
     refreshShelfWithCurrentUpgrades(true, 'セーブデータを初期化しました');
     renderStatsSummary();
     confirmResetOverlay.classList.add('hidden');
@@ -981,8 +1179,8 @@ syncModeUI();
 syncMuteUI();
 syncSlidersFromTuning();
 hud.updatePoints(progress.points, false);
-hud.updateAmmoLabel(initialEff.ammo.shortName);
 updateShopAvailability();
+syncPitAndAmmoUI();
 refreshErrorLogUI();
 saveManager.startAutoSave(10000);
 
@@ -1037,7 +1235,8 @@ function frame(now) {
       gunRecoil: state.gunRecoil,
       gunCockAnim: state.gunCockAnim,
       reloadProgress,
-      ammoSpec: eff.ammo,
+      ammoSpec: pit.getActiveAmmo(),
+      lastFiredAmmo: state.lastFiredAmmo,
     });
   } catch (err) {
     reportAppError('MainLoopError', err);

@@ -452,6 +452,9 @@ export class StageRenderer {
       case 'minicar':
         this._drawMinicarBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
         break;
+      case 'woodbox':
+        this._drawWoodBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH);
+        break;
       case 'tin_robot':
         this._drawTinRobot(ctx, pal, w, h, hw, thw);
         break;
@@ -800,6 +803,60 @@ export class StageRenderer {
     ctx.stroke();
   }
 
+  _drawWoodBox(ctx, pal, w, h, hw, thw, leanFactor, topFaceH) {
+    this._drawBoxTopFace(ctx, pal.highlight, thw, h, topFaceH, leanFactor);
+
+    const woodGrad = ctx.createLinearGradient(-hw, -h, hw, 0);
+    woodGrad.addColorStop(0, pal.highlight);
+    woodGrad.addColorStop(0.45, pal.main);
+    woodGrad.addColorStop(1, pal.shade);
+    ctx.fillStyle = woodGrad;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 板の合わせ目・木目
+    ctx.strokeStyle = 'rgba(65, 34, 14, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-hw * 0.96, -h * 0.34);
+    ctx.lineTo(hw * 0.96, -h * 0.34);
+    ctx.moveTo(-hw * 0.96, -h * 0.68);
+    ctx.lineTo(hw * 0.96, -h * 0.68);
+    ctx.stroke();
+
+    // 赤い真田紐＆結び目
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(-3.2, -h, 6.4, h);
+    ctx.fillRect(-hw * 0.96, -h * 0.54, w * 0.96, 5);
+    ctx.fillStyle = '#d9483b';
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.51, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 四隅の金属補強パーツ
+    ctx.fillStyle = '#3b2c25';
+    const cs = 5.5;
+    ctx.fillRect(-thw, -h, cs, cs);
+    ctx.fillRect(thw - cs, -h, cs, cs);
+    ctx.fillRect(-hw, -cs, cs, cs);
+    ctx.fillRect(hw - cs, -cs, cs, cs);
+
+    ctx.strokeStyle = '#472814';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-thw, -h);
+    ctx.lineTo(thw, -h);
+    ctx.lineTo(hw, 0);
+    ctx.lineTo(-hw, 0);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
   _drawTinRobot(ctx, pal, w, h, hw, thw) {
     // 昭和レトロなブリキロボット（明確に人型シルエット！）
     const metalGrad = ctx.createLinearGradient(-hw, -h, hw, 0);
@@ -1054,8 +1111,9 @@ export class StageRenderer {
   _drawBullet(ctx, bullet) {
     const t = Math.min(1, bullet.elapsed / Math.max(0.01, bullet.flightTime));
     const trail = bullet.trail;
-    const spec = bullet.ammoSpec;
-    const tier = bullet.ammoTier || 0;
+    const ammo = bullet.ammoSpec;
+    const vc = ammo && ammo.visualColors ? ammo.visualColors : null;
+    const isCompressed = Boolean(ammo && ammo.isCompressed);
 
     if (trail.length >= 2) {
       ctx.save();
@@ -1064,9 +1122,9 @@ export class StageRenderer {
         const p0 = trail[i - 1];
         const p1 = trail[i];
         const ratio = i / trail.length;
-        ctx.globalAlpha = ratio * (tier >= 2 ? 0.85 : 0.62);
-        ctx.strokeStyle = spec ? spec.trailColor : 'rgba(255, 250, 240, 0.56)';
-        ctx.lineWidth = Math.max(1.0, (1 - t * 0.52) * ratio * (5.6 + tier * 0.9));
+        ctx.globalAlpha = ratio * (isCompressed ? 0.84 : 0.58);
+        ctx.strokeStyle = vc ? vc.trail : 'rgba(255, 250, 240, 0.56)';
+        ctx.lineWidth = Math.max(1.0, (1 - t * 0.52) * ratio * (isCompressed ? 7.4 : 5.6));
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);
@@ -1075,18 +1133,18 @@ export class StageRenderer {
       ctx.restore();
     }
 
-    const baseR = spec ? spec.radius : 7.6;
-    const radius = baseR * (1 - t * 0.55);
+    const baseR = ammo ? ammo.radius : 7.6;
+    const radius = baseR * (1 - t * 0.54);
     ctx.save();
     ctx.translate(bullet.x, bullet.y);
     const grad = ctx.createRadialGradient(-radius * 0.28, -radius * 0.28, 0.8, 0, 0, radius);
-    grad.addColorStop(0, spec ? spec.coreLight : '#f3cca0');
-    grad.addColorStop(0.62, spec ? spec.coreMid : '#c98e52');
-    grad.addColorStop(1, spec ? spec.coreDark : '#7a4b22');
+    grad.addColorStop(0, vc ? vc.coreLight : '#f3cca0');
+    grad.addColorStop(0.62, vc ? vc.coreMid : '#c98e52');
+    grad.addColorStop(1, vc ? vc.coreDark : '#7a4b22');
 
-    if (tier >= 2) {
-      ctx.shadowColor = tier === 3 ? 'rgba(255, 224, 122, 0.8)' : 'rgba(110, 220, 255, 0.8)';
-      ctx.shadowBlur = 7;
+    if (vc && vc.glow) {
+      ctx.shadowColor = vc.glow;
+      ctx.shadowBlur = 8;
     }
 
     ctx.fillStyle = grad;
@@ -1094,29 +1152,34 @@ export class StageRenderer {
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // 弾種ごとのディテール（硬化ゴムの赤ライン／ビー玉の螺旋／鋼鉄球の金属光沢）
-    if (tier === 1) {
-      ctx.strokeStyle = '#ff5a36';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-radius * 0.75, 0);
-      ctx.lineTo(radius * 0.75, 0);
-      ctx.stroke();
-    } else if (tier === 2) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.arc(0, 0, radius * 0.55, 0.4, Math.PI * 1.25);
-      ctx.stroke();
-    } else if (tier === 3) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.beginPath();
-      ctx.arc(-radius * 0.3, -radius * 0.3, radius * 0.28, 0, Math.PI * 2);
-      ctx.fill();
+    // 圧縮弾の材質ブレンド表現（複数材質を混ぜたスクラップ塊らしさ）
+    if (isCompressed && ammo.ratios) {
+      if (ammo.ratios.paper_wood > 0.15) {
+        ctx.strokeStyle = 'rgba(255, 214, 120, 0.85)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.62, 0.3, Math.PI * 1.15);
+        ctx.stroke();
+      }
+      if (ammo.ratios.glass > 0.15) {
+        ctx.fillStyle = 'rgba(205, 252, 255, 0.9)';
+        ctx.beginPath();
+        ctx.moveTo(radius * 0.1, -radius * 0.55);
+        ctx.lineTo(radius * 0.55, -radius * 0.1);
+        ctx.lineTo(radius * 0.05, radius * 0.15);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (ammo.ratios.metal > 0.15) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.beginPath();
+        ctx.arc(-radius * 0.28, -radius * 0.28, radius * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    ctx.strokeStyle = spec ? spec.stroke : '#522f13';
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = vc ? vc.stroke : '#522f13';
+    ctx.lineWidth = isCompressed ? 1.1 : 0.9;
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.stroke();
@@ -1152,8 +1215,22 @@ export class StageRenderer {
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025);
         ctx.stroke();
+      } else if (p.kind === 'shard') {
+        // ガラス飛散ショックの三角形クリスタル片
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot || 0);
+        const s = p.size;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 1.4);
+        ctx.lineTo(s * 0.95, s * 0.9);
+        ctx.lineTo(-s * 0.85, s * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
       } else if (p.kind === 'confetti') {
-        // 回転しながらひらひら舞う縁日紙吹雪
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot || 0);
         const flip = Math.cos((p.flipPhase || 0) + p.life * 14);
@@ -1161,7 +1238,6 @@ export class StageRenderer {
         ctx.fillStyle = p.color;
         ctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
       } else if (p.kind === 'star') {
-        // キラッと光る十字スター粒
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot || 0);
         const s = p.size * (0.7 + alpha * 0.5);
@@ -1364,29 +1440,34 @@ export class StageRenderer {
 
     if (state.reloadProgress >= 1) {
       const ammo = state.ammoSpec;
-      ctx.fillStyle = ammo ? ammo.coreMid : '#d49a62';
+      const vc = ammo && ammo.visualColors ? ammo.visualColors : null;
+      const rX = ammo && ammo.isCompressed ? 6.6 : 5.8;
+      const rY = ammo && ammo.isCompressed ? 4.2 : 3.4;
+      ctx.fillStyle = vc ? vc.coreMid : '#d49a62';
       ctx.beginPath();
-      ctx.ellipse(0, barrelTopY - 1, 5.8, 3.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, barrelTopY - 1.5, rX, rY, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = ammo ? ammo.stroke : '#6e421c';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = vc ? vc.stroke : '#6e421c';
+      ctx.lineWidth = ammo && ammo.isCompressed ? 1.3 : 1;
       ctx.stroke();
     }
 
     if (recoil > 0.62) {
       const fAlpha = (recoil - 0.62) / 0.38;
-      const tier = state.ammoSpec ? state.ammoSpec.tier : 0;
+      const ammo = state.lastFiredAmmo || state.ammoSpec;
+      const primary = ammo && ammo.isCompressed ? ammo.primaryMaterial : 'cork';
       const flashRgb =
-        tier === 3
+        primary === 'metal'
           ? '255, 224, 110'
-          : tier === 2
+          : primary === 'glass'
             ? '140, 232, 255'
-            : tier === 1
-              ? '255, 168, 96'
+            : primary === 'paper_wood'
+              ? '255, 178, 96'
               : '255, 232, 168';
+      const extraR = ammo && ammo.isCompressed ? Math.min(7, ammo.totalMass * 1.1) : 0;
       ctx.fillStyle = `rgba(${flashRgb}, ${(fAlpha * 0.88).toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(0, barrelTopY - 6, 10 + tier * 2.2 + fAlpha * 8, 0, Math.PI * 2);
+      ctx.arc(0, barrelTopY - 6, 10 + extraR + fAlpha * 8, 0, Math.PI * 2);
       ctx.fill();
     }
 
