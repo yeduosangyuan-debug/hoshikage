@@ -1,23 +1,29 @@
-import { DEFAULT_TUNING, STAGE_CONFIG } from './config/prizes.js?v=2.2';
+import { DEFAULT_TUNING, STAGE_CONFIG } from './config/prizes.js?v=3.0';
 import {
   computeEffectiveStats,
   getUpgradeCost,
   getUpgradeDef,
-} from './config/upgrades.js?v=2.2';
+} from './config/upgrades.js?v=3.0';
+import {
+  DEFAULT_WEAPON_ID,
+  getWeaponById,
+  isWeaponAvailableToBuy,
+  WEAPON_LIST,
+} from './config/weapons.js?v=3.0';
 import {
   calcShelfTotalBasePoints,
   createBullet,
   createShelfPrizes,
   inspectAimTarget,
   stepPhysics,
-} from './engine/physics.js?v=2.2';
-import { evaluateAmmoBallistics, PitManager } from './engine/pit.js?v=2.2';
-import { AudioEngine } from './engine/audio.js?v=2.2';
-import { InputController } from './engine/input.js?v=2.2';
-import { StageRenderer } from './engine/renderer.js?v=2.2';
-import { formatDuration, formatPoints, HudController } from './ui/hud.js?v=2.2';
-import { SaveManager } from './ui/save.js?v=2.2';
-import { countAffordableUpgrades, ShopController } from './ui/shop.js?v=2.2';
+} from './engine/physics.js?v=3.0';
+import { evaluateAmmoBallistics, PitManager } from './engine/pit.js?v=3.0';
+import { AudioEngine } from './engine/audio.js?v=3.0';
+import { InputController } from './engine/input.js?v=3.0';
+import { StageRenderer } from './engine/renderer.js?v=3.0';
+import { formatDuration, formatPoints, HudController } from './ui/hud.js?v=3.0';
+import { SaveManager } from './ui/save.js?v=3.0';
+import { countAffordableShopItems, ShopController } from './ui/shop.js?v=3.0';
 
 const FIXED_DT = 1 / 60;
 const BASE_SWAY_X = 15.5;
@@ -30,6 +36,11 @@ const ammoHudBoxEl = document.getElementById('ammo-hud-box');
 const ammoHudNameEl = document.getElementById('ammo-hud-name');
 const ammoHudMetaEl = document.getElementById('ammo-hud-meta');
 const ammoHudStatusEl = document.getElementById('ammo-hud-status');
+
+const weaponBadgeBtn = document.getElementById('weapon-badge-btn');
+const weaponBadgeIconEl = document.getElementById('weapon-badge-icon');
+const weaponBadgeNameEl = document.getElementById('weapon-badge-name');
+const weaponBadgeSwitchEl = document.getElementById('weapon-badge-switch');
 
 const pitSlotsEl = document.getElementById('pit-slots');
 const pitCountEl = document.getElementById('pit-count');
@@ -117,13 +128,15 @@ function reportAppError(context, err) {
   }
 }
 
-// ==================== セーブ・ピット・強化状態の初期化 ====================
+// ==================== セーブ・ピット・武器アーセナル状態の初期化 ====================
 const tuning = { ...DEFAULT_TUNING };
 
 const progress = {
   points: 0,
   totalPoints: 0,
   upgrades: {},
+  unlockedWeapons: [DEFAULT_WEAPON_ID],
+  equippedWeaponId: DEFAULT_WEAPON_ID,
   stats: {},
   settings: { mode: 'B', muted: false },
 };
@@ -136,6 +149,8 @@ const saveManager = new SaveManager(() => {
     points: progress.points,
     totalPoints: progress.totalPoints,
     upgrades: { ...progress.upgrades },
+    unlockedWeapons: [...progress.unlockedWeapons],
+    equippedWeaponId: progress.equippedWeaponId,
     pitItems: pitSnapshot.pitItems,
     loadedAmmo: pitSnapshot.loadedAmmo,
     stats: { ...progress.stats },
@@ -150,6 +165,8 @@ function applyLoadedSave(data) {
   progress.points = data.points;
   progress.totalPoints = data.totalPoints;
   progress.upgrades = { ...data.upgrades };
+  progress.unlockedWeapons = [...data.unlockedWeapons];
+  progress.equippedWeaponId = data.equippedWeaponId;
   progress.stats = { ...data.stats };
   progress.settings = { ...data.settings };
   pit = new PitManager(data.pitItems, data.loadedAmmo);
@@ -158,7 +175,7 @@ function applyLoadedSave(data) {
 applyLoadedSave(saveManager.load());
 
 function getEffectiveStats() {
-  return computeEffectiveStats(tuning, progress.upgrades);
+  return computeEffectiveStats(tuning, progress.upgrades, progress.equippedWeaponId);
 }
 
 const initialEff = getEffectiveStats();
@@ -173,6 +190,7 @@ const world = {
   currentShelfTotalBasePoints: calcShelfTotalBasePoints(initialPrizes),
   shelfClearAwarded: false,
   activeBullet: null,
+  gravityPulses: [],
   restockTimer: 0,
 };
 
@@ -186,6 +204,9 @@ const state = {
   shakeY: 0,
   celebrateFlash: 0,
   breathFactor: 1.0,
+  drawCharge: 0,       // 弓引き絞り／異次元収束 (0..1)
+  bowDrawSoundPlayed: false,
+  stringTwang: 0,      // 弦振動減衰 (0..1)
   reticleX: STAGE_CONFIG.width * 0.5,
   reticleY: 205,
   isHighHover: false,
@@ -213,6 +234,10 @@ const hud = new HudController({
   ammoHudNameEl,
   ammoHudMetaEl,
   ammoHudStatusEl,
+  weaponBadgeBtnEl: weaponBadgeBtn,
+  weaponBadgeIconEl,
+  weaponBadgeNameEl,
+  weaponBadgeSwitchEl,
   pitSlotsEl,
   pitCountEl,
   sellBtnEl: pitSellBtn,
@@ -249,17 +274,26 @@ const shop = new ShopController({
     points: progress.points,
     upgrades: progress.upgrades,
     tuning,
+    unlockedWeapons: progress.unlockedWeapons,
+    equippedWeaponId: progress.equippedWeaponId,
   }),
-  onBuy: (upgradeId) => handlePurchaseUpgrade(upgradeId),
+  onBuyUpgrade: (upgradeId) => handlePurchaseUpgrade(upgradeId),
+  onBuyWeapon: (weaponId) => handlePurchaseWeapon(weaponId),
+  onEquipWeapon: (weaponId) => handleEquipWeapon(weaponId),
 });
 
 // ==================== 状態同期ヘルパー ====================
 function syncPitAndAmmoUI() {
   const eff = getEffectiveStats();
   const activeAmmo = pit.getActiveAmmo();
-  const ballistics = evaluateAmmoBallistics(activeAmmo, tuning.bulletDrop, eff.launchCapacity);
+  const ballistics = evaluateAmmoBallistics(
+    activeAmmo,
+    eff.baseDropForWeapon,
+    eff.launchCapacity
+  );
 
-  hud.updateAmmoHud(activeAmmo, ballistics);
+  hud.updateEquippedWeapon(eff.weapon, progress.unlockedWeapons.length);
+  hud.updateAmmoHud(activeAmmo, ballistics, eff.weapon);
   hud.updatePit({
     items: pit.getItems(),
     pitCapacity: eff.pitCapacity,
@@ -282,7 +316,11 @@ function addPoints(amount, animate = true) {
 }
 
 function updateShopAvailability() {
-  const affordable = countAffordableUpgrades(progress.points, progress.upgrades);
+  const affordable = countAffordableShopItems(
+    progress.points,
+    progress.upgrades,
+    progress.unlockedWeapons
+  );
   hud.updateShopBadge(affordable);
 }
 
@@ -296,12 +334,86 @@ function refreshShelfWithCurrentUpgrades(animate = true, hintMessage = '') {
   world.currentShelfTotalBasePoints = calcShelfTotalBasePoints(nextPrizes);
   world.shelfClearAwarded = false;
   world.activeBullet = null;
+  world.gravityPulses = [];
   world.restockTimer = 0;
   state.chainFallCounts.clear();
   if (hintMessage) {
     hud.showStageHint(hintMessage);
   }
 }
+
+// ==================== 武器購入＆ワンタップ持ち替え ====================
+function handlePurchaseWeapon(weaponId) {
+  try {
+    audio.unlock();
+    const weapon = getWeaponById(weaponId);
+    const unlockedSet = new Set(progress.unlockedWeapons);
+    if (!isWeaponAvailableToBuy(weapon, unlockedSet)) return;
+    if (progress.points < weapon.cost) return;
+
+    progress.points -= weapon.cost;
+    progress.unlockedWeapons.push(weapon.id);
+    progress.equippedWeaponId = weapon.id;
+
+    state.gunCockAnim = 1.0;
+    state.drawCharge = 0;
+    state.reloadReady = true;
+    state.reloadElapsed = getEffectiveStats().reloadTime;
+
+    audio.playPurchase();
+    audio.vibrate([16, 20, 26]);
+
+    hud.updatePoints(progress.points, false);
+    updateShopAvailability();
+    syncPitAndAmmoUI();
+    saveManager.saveNow();
+
+    hud.showStageHint(`新武器「${weapon.name}」を解放＆装備！`, 2300);
+  } catch (err) {
+    reportAppError('PurchaseWeaponError', err);
+  }
+}
+
+function handleEquipWeapon(weaponId) {
+  try {
+    audio.unlock();
+    if (!progress.unlockedWeapons.includes(weaponId)) return;
+    if (progress.equippedWeaponId === weaponId) return;
+
+    progress.equippedWeaponId = weaponId;
+    const weapon = getWeaponById(weaponId);
+    state.gunCockAnim = 1.0;
+    state.drawCharge = 0;
+    state.reloadReady = true;
+    state.reloadElapsed = getEffectiveStats().reloadTime;
+
+    audio.playEquip();
+    audio.vibrate(14);
+    syncPitAndAmmoUI();
+    saveManager.saveNow();
+    hud.showStageHint(`装備切替：${weapon.name}`);
+  } catch (err) {
+    reportAppError('EquipWeaponError', err);
+  }
+}
+
+// 銃右横の装備武器バッジ：解放済み武器が2つ以上ならワンタップ循環持ち替え、1つだけなら武器ショップを開く
+weaponBadgeBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  audio.unlock();
+  if (progress.unlockedWeapons.length <= 1) {
+    input.resetTouchStates();
+    shop.open('weapons');
+    return;
+  }
+  // 武器リストの並び順に沿って次の解放済み武器へ循環切替
+  const orderedUnlocked = WEAPON_LIST.filter((w) =>
+    progress.unlockedWeapons.includes(w.id)
+  ).map((w) => w.id);
+  const currIdx = orderedUnlocked.indexOf(progress.equippedWeaponId);
+  const nextId = orderedUnlocked[(currIdx + 1) % orderedUnlocked.length];
+  handleEquipWeapon(nextId);
+});
 
 // ==================== 回収ピット操作（売却／圧縮） ====================
 pitSellBtn.addEventListener('click', () => {
@@ -350,7 +462,11 @@ pitCompressBtn.addEventListener('click', () => {
     syncPitAndAmmoUI();
     saveManager.saveNow();
 
-    const ballistics = evaluateAmmoBallistics(res.ammo, tuning.bulletDrop, eff.launchCapacity);
+    const ballistics = evaluateAmmoBallistics(
+      res.ammo,
+      eff.baseDropForWeapon,
+      eff.launchCapacity
+    );
     spawnPopup(
       STAGE_CONFIG.width * 0.5,
       STAGE_CONFIG.height - 96,
@@ -368,7 +484,7 @@ pitCompressBtn.addEventListener('click', () => {
   }
 });
 
-// ==================== 強化ショップ購入 ====================
+// ==================== 強化ショップ購入（プレス機・屋台） ====================
 function handlePurchaseUpgrade(upgradeId) {
   try {
     audio.unlock();
@@ -389,11 +505,6 @@ function handlePurchaseUpgrade(upgradeId) {
     updateShopAvailability();
     syncPitAndAmmoUI();
 
-    if (upgradeId === 'reload' && state.reloadElapsed >= eff.reloadTime) {
-      state.reloadElapsed = eff.reloadTime;
-      state.reloadReady = true;
-    }
-
     if (upgradeId === 'prizeGrade') {
       refreshShelfWithCurrentUpgrades(true, `景品グレード Lv.${currentLv + 1} 解放！`);
     } else if (upgradeId === 'restock') {
@@ -401,8 +512,6 @@ function handlePurchaseUpgrade(upgradeId) {
         true,
         `陳列数 ${eff.shelfCapacity}個 / 補充 ${eff.restockDelay.toFixed(2)}秒`
       );
-    } else if (upgradeId === 'gunPower') {
-      hud.showStageHint(`射出パワー強化：適正質量 ${eff.launchCapacity.toFixed(1)}kg！`);
     } else if (upgradeId === 'pressCap') {
       hud.showStageHint(`プレス機強化：最大 ${eff.pressCapacity}個まで圧縮可能！`);
     } else if (upgradeId === 'pitCap') {
@@ -424,19 +533,28 @@ function tryFireShot() {
   if (world.activeBullet && !world.activeBullet.resolved) return;
 
   const eff = getEffectiveStats();
-  // 装填中の弾を消費し、撃ち切った次は自動で無料の標準コルク弾に戻る（詰み防止）
+  const weapon = eff.weapon;
   const firedAmmo = pit.consumeActiveAmmoForShot();
-  const ballistics = evaluateAmmoBallistics(firedAmmo, tuning.bulletDrop, eff.launchCapacity);
-  const totalBulletPower = eff.baseBulletPower * firedAmmo.powerMultiplier;
+  const ballistics = evaluateAmmoBallistics(
+    firedAmmo,
+    eff.baseDropForWeapon,
+    eff.launchCapacity
+  );
+
+  // 弓・異次元系の引き絞り（チャージ）威力倍率を反映
+  const drawBonusMul =
+    weapon.drawPowerBonus > 0 ? 1 + weapon.drawPowerBonus * state.drawCharge : 1.0;
+  const totalBulletPower = eff.baseBulletPower * firedAmmo.powerMultiplier * drawBonusMul;
 
   const normX = (state.reticleX - STAGE_CONFIG.width * 0.5) / (STAGE_CONFIG.width * 0.5);
   const muzzleX = STAGE_CONFIG.muzzleOrigin.x + normX * 22;
-  const muzzleY = STAGE_CONFIG.muzzleOrigin.y - 54;
+  const muzzleY = STAGE_CONFIG.muzzleOrigin.y - 58;
 
   world.activeBullet = createBullet(state.reticleX, state.reticleY, muzzleX, muzzleY, {
     drop: ballistics.effectiveDrop,
     power: totalBulletPower,
     ammoSpec: firedAmmo,
+    weaponSpec: weapon,
   });
 
   state.lastFiredAmmo = firedAmmo;
@@ -448,13 +566,39 @@ function tryFireShot() {
 
   state.reloadReady = false;
   state.reloadElapsed = 0;
-
   state.gunRecoil = 1.0;
-  const heavyKick = firedAmmo.isCompressed ? Math.min(3.8, firedAmmo.totalMass * 0.75) : 0;
-  addScreenShake(2.8 + heavyKick);
-  spawnMuzzleSmoke(muzzleX, muzzleY, firedAmmo);
-  audio.playShoot(firedAmmo);
-  audio.vibrate(firedAmmo.isCompressed ? 24 : 15);
+  if (weapon.route === 'bow') {
+    state.stringTwang = 1.0;
+  }
+  state.drawCharge = 0;
+  state.bowDrawSoundPlayed = false;
+
+  const heavyKick =
+    (firedAmmo.isCompressed ? Math.min(3.5, firedAmmo.totalMass * 0.7) : 0) +
+    Math.min(3.2, (weapon.powerMul - 1) * 1.1);
+  addScreenShake(2.6 + heavyKick);
+
+  // 系統別の発射パーティクル演出
+  if (weapon.route === 'firearm') {
+    spawnMuzzleSmoke(muzzleX, muzzleY, firedAmmo);
+    if (weapon.ejectShell) {
+      spawnEjectedShell(muzzleX + 14, muzzleY + 26, weapon.id === 'railgun');
+    }
+  } else if (weapon.route === 'exotic' && weapon.id !== 'catapult') {
+    state.rings.push({
+      x: muzzleX,
+      y: muzzleY - 4,
+      startRadius: 6,
+      endRadius: 42,
+      lineWidth: 2.6,
+      color: weapon.colors.glow,
+      life: 0.28,
+      maxLife: 0.28,
+    });
+  }
+
+  audio.playShoot(firedAmmo, weapon);
+  audio.vibrate(firedAmmo.isCompressed || weapon.tier >= 3 ? 24 : 15);
 
   syncPitAndAmmoUI();
 }
@@ -466,9 +610,31 @@ function fixedUpdate(dt) {
   input.update(dt);
 
   const eff = getEffectiveStats();
+  const weapon = eff.weapon;
 
-  // 1. 息止め補間（安定性強化を反映）
-  const targetBreath = input.isHoldingBreath ? eff.breathSwayRatio : 1.0;
+  // 1. 息止め＆弓引き絞り（チャージ）進行
+  const isDrawing =
+    state.reloadReady &&
+    ((input.mode === 'A' && input.isHoldingBreath) ||
+      (input.mode === 'B' && input.isDirectAiming));
+
+  if (isDrawing && weapon.drawPowerBonus > 0) {
+    if (!state.bowDrawSoundPlayed && weapon.route === 'bow' && state.drawCharge > 0.08) {
+      state.bowDrawSoundPlayed = true;
+      audio.playBowDraw();
+    }
+    state.drawCharge = Math.min(1, state.drawCharge + dt * 1.45);
+  } else {
+    state.drawCharge = Math.max(0, state.drawCharge - dt * 5.0);
+    if (state.drawCharge < 0.05) {
+      state.bowDrawSoundPlayed = false;
+    }
+  }
+
+  // 引き絞り中は手ブレ安定性もさらに向上
+  const drawCalmFactor =
+    weapon.route === 'bow' && state.drawCharge > 0.2 ? 1 - state.drawCharge * 0.28 : 1.0;
+  const targetBreath = (input.isHoldingBreath ? eff.breathSwayRatio : 1.0) * drawCalmFactor;
   state.breathFactor += (targetBreath - state.breathFactor) * Math.min(1, dt * 11);
 
   // 2. 8の字リサージュ曲線＋微ノイズによる手ブレ
@@ -482,17 +648,25 @@ function fixedUpdate(dt) {
   state.reticleX = clamp(input.aimX + swayX, 12, STAGE_CONFIG.width - 12);
   state.reticleY = clamp(input.aimY + swayY, 44, STAGE_CONFIG.height - 46);
 
-  // 3. ハイショット（上1/5）／ローショット（下1/5）ホバー判定
-  const hover = inspectAimTarget(world.prizes, state.reticleX, state.reticleY);
+  // 3. ハイショット／ローショットホバー判定（対物ライフル等は sweetZoneBonus でわずかに広い）
+  const hover = inspectAimTarget(
+    world.prizes,
+    state.reticleX,
+    state.reticleY,
+    weapon.sweetZoneBonus || 0
+  );
   state.isHighHover = Boolean(hover && hover.isHighShot);
   state.isLowHover = Boolean(hover && hover.isLowShot);
 
-  // 4. 銃・祝福フラッシュ減衰
+  // 4. 銃・弦・祝福フラッシュ減衰
   if (state.gunRecoil > 0) {
     state.gunRecoil = Math.max(0, state.gunRecoil - dt * 5.4);
   }
   if (state.gunCockAnim > 0) {
     state.gunCockAnim = Math.max(0, state.gunCockAnim - dt * 4.2);
+  }
+  if (state.stringTwang > 0) {
+    state.stringTwang = Math.max(0, state.stringTwang - dt * 3.2);
   }
   if (state.celebrateFlash > 0) {
     state.celebrateFlash = Math.max(0, state.celebrateFlash - dt * 2.8);
@@ -544,17 +718,19 @@ function handlePhysicsEvent(ev) {
     progress.stats.hits += 1;
     const isCritical = ev.isHighShot || ev.isLowShot;
     const ammo = ev.ammoSpec;
+    const weapon = ev.weaponSpec;
     const punchTier =
-      ammo && ammo.isCompressed ? (ammo.totalMass >= 3.5 ? 3 : ammo.totalMass >= 1.8 ? 2 : 1) : 0;
+      (ammo && ammo.isCompressed ? (ammo.totalMass >= 3.5 ? 3 : ammo.totalMass >= 1.8 ? 2 : 1) : 0) +
+      (weapon && weapon.tier >= 3 ? 1 : 0);
 
     state.hitstopTimer = isCritical ? 0.05 : 0.03;
-    addScreenShake((isCritical ? 5.0 : 2.8) + punchTier * 0.7);
-    audio.playHit(ev.material, isCritical, punchTier);
+    addScreenShake((isCritical ? 5.0 : 2.8) + Math.min(3, punchTier) * 0.65);
+    audio.playHit(ev.material, isCritical, Math.min(3, punchTier));
     audio.vibrate(isCritical ? [20, 20, 32] : 22);
 
     if (ev.isPiercedHit) {
-      spawnSweetSparks(ev.x, ev.y, ['#ffffff', '#ffe07a', '#ff9e44']);
-      spawnPopup(ev.x, ev.y - 18, 'PIERCE!', '#ffe07a', 15, 'rgba(255, 224, 122, 0.85)');
+      spawnSweetSparks(ev.x, ev.y, ['#ffffff', '#ffe07a', '#5ce8ff']);
+      spawnPopup(ev.x, ev.y - 18, 'PIERCE!', '#9bf3ff', 15, 'rgba(110, 235, 255, 0.85)');
     } else if (ev.isHighShot) {
       spawnSweetSparks(ev.x, ev.y, ['#fff5b8', '#ffd447', '#ffae33']);
       spawnPopup(ev.x, ev.y - 16, 'HIGH SHOT!', '#ffe066', 15, 'rgba(255, 210, 60, 0.75)');
@@ -585,6 +761,50 @@ function handlePhysicsEvent(ev) {
         'rgba(120, 232, 255, 0.85)'
       );
     }
+  } else if (ev.type === 'weapon_shock') {
+    audio.playMagicWave();
+    state.rings.push({
+      x: ev.x,
+      y: ev.y,
+      startRadius: 10,
+      endRadius: ev.radius * 0.85,
+      lineWidth: 3.6,
+      color: ev.color || '#c07bff',
+      life: 0.4,
+      maxLife: 0.4,
+    });
+    spawnSweetSparks(ev.x, ev.y, [ev.color || '#c07bff', '#ffffff', '#ffe07a']);
+    addScreenShake(4.4);
+    if (ev.affectedCount > 0 && ev.weaponId !== 'catapult') {
+      const label = ev.weaponId === 'plasma_cannon' ? 'PLASMA WAVE!' : 'RUNE WAVE!';
+      spawnPopup(ev.x, ev.y - 34, label, ev.color || '#e4b8ff', 14, 'rgba(192, 123, 255, 0.85)');
+    }
+  } else if (ev.type === 'gravity_pulse') {
+    audio.playGravityPulse();
+    state.rings.push({
+      x: ev.x,
+      y: ev.y,
+      startRadius: 96,
+      endRadius: 8,
+      lineWidth: 3.4,
+      color: '#b68aff',
+      life: 0.16,
+      maxLife: 0.16,
+    });
+    spawnPopup(ev.x, ev.y - 36, 'GRAVITY!', '#d4b8ff', 16, 'rgba(160, 108, 255, 0.9)');
+  } else if (ev.type === 'gravity_burst') {
+    state.rings.push({
+      x: ev.x,
+      y: ev.y,
+      startRadius: 10,
+      endRadius: 145,
+      lineWidth: 4.0,
+      color: '#ffd866',
+      life: 0.42,
+      maxLife: 0.42,
+    });
+    spawnSweetSparks(ev.x, ev.y, ['#ffd866', '#b68aff', '#ffffff']);
+    addScreenShake(5.5);
   } else if (ev.type === 'pierce') {
     audio.playPierce();
   } else if (ev.type === 'miss') {
@@ -610,7 +830,6 @@ function handlePhysicsEvent(ev) {
       progress.stats.maxChain = chainCount;
     }
 
-    // 落ちた景品を回収ピットに格納（満杯時は溢れた分を自動売却してロスゼロ）
     const eff = getEffectiveStats();
     const pitResult = pit.addFallenPrize(
       {
@@ -631,14 +850,12 @@ function handlePhysicsEvent(ev) {
     syncPitAndAmmoUI();
     saveManager.scheduleSave();
 
-    // 豪華な落下演出
     spawnDropCelebration(ev.x, ev.y, ev.fallDir, chainCount);
     state.celebrateFlash = Math.min(1, chainCount >= 2 ? 0.95 : 0.65);
     audio.playPrizeGet(chainCount);
     audio.vibrate(chainCount >= 2 ? [18, 25, 30, 25, 40] : [20, 25, 32]);
     addScreenShake(chainCount >= 2 ? 5.6 : 4.2);
 
-    // ピット収納ポップアップ（売却予想額＋ボーナス）
     const item = pitResult.item;
     const labelText = pitResult.stored
       ? `IN PIT! (${formatPoints(item.sellPt)}Pt)`
@@ -690,6 +907,39 @@ function handlePhysicsEvent(ev) {
 }
 
 // ==================== パーティクル・リング・ポップアップ演出 ====================
+function spawnEjectedShell(x, y, isEnergyVent = false) {
+  if (isEnergyVent) {
+    for (let i = 0; i < 6; i++) {
+      state.particles.push({
+        kind: 'spark',
+        x,
+        y,
+        vx: 75 + Math.random() * 80,
+        vy: -50 - Math.random() * 45,
+        gravity: 160,
+        size: 2.0,
+        color: '#8cf2ff',
+        life: 0.28 + Math.random() * 0.14,
+        maxLife: 0.42,
+      });
+    }
+    return;
+  }
+  state.particles.push({
+    kind: 'shell',
+    x,
+    y,
+    vx: 105 + Math.random() * 45,
+    vy: -135 - Math.random() * 40,
+    gravity: 460,
+    rot: Math.random() * Math.PI,
+    rotSpeed: 16 + Math.random() * 8,
+    color: '#f2c14e',
+    life: 0.55,
+    maxLife: 0.55,
+  });
+}
+
 function spawnMuzzleSmoke(x, y, ammo) {
   const isCompressed = Boolean(ammo && ammo.isCompressed);
   const count = isCompressed ? 10 : 6;
@@ -946,10 +1196,10 @@ function renderStatsSummary() {
   const acc = s.shotsFired > 0 ? Math.round((s.hits / s.shotsFired) * 100) : 0;
   statsSummaryEl.innerHTML = `
     <div class="stat-item"><span>累計獲得</span><strong>${formatPoints(progress.totalPoints)} Pt</strong></div>
+    <div class="stat-item"><span>解放武器</span><strong>${progress.unlockedWeapons.length} / ${WEAPON_LIST.length}</strong></div>
     <div class="stat-item"><span>総発射 / 命中</span><strong>${s.shotsFired} (${acc}%)</strong></div>
     <div class="stat-item"><span>総落下 / 売却</span><strong>${s.drops} / ${s.soldCount}</strong></div>
     <div class="stat-item"><span>圧縮弾発射</span><strong>${s.compressedShots} 回</strong></div>
-    <div class="stat-item"><span>最大連鎖</span><strong>${s.maxChain} CHAIN</strong></div>
     <div class="stat-item"><span>プレイ時間</span><strong>${formatDuration(s.playTimeSec)}</strong></div>
   `;
 }
@@ -980,7 +1230,6 @@ resetPrizesBtn.addEventListener('click', () => {
   audio.playRestock();
 });
 
-// デバッグパネル
 function syncSlidersFromTuning() {
   Object.entries(sliders).forEach(([key, cfg]) => {
     cfg.input.value = String(tuning[key]);
@@ -1057,13 +1306,14 @@ resetParamsBtn.addEventListener('click', () => {
 copyParamsBtn.addEventListener('click', async () => {
   const eff = getEffectiveStats();
   const ammo = pit.getActiveAmmo();
-  const ballistics = evaluateAmmoBallistics(ammo, tuning.bulletDrop, eff.launchCapacity);
+  const ballistics = evaluateAmmoBallistics(ammo, eff.baseDropForWeapon, eff.launchCapacity);
   const payload = [
     `[縁日射的 調整パラメータ]`,
+    `装備武器: ${eff.weapon.name} (${eff.weapon.ammoName})`,
     `操作モード: モード${input.mode}`,
     `照準感度: ${tuning.aimSensitivity.toFixed(2)}`,
     `手ブレの強さ: ${tuning.swayStrength.toFixed(2)} (実効 ${eff.swayStrength.toFixed(2)})`,
-    `弾の威力: ${tuning.bulletPower.toFixed(2)} (装填弾 ${ammo.name} / 総合×${(eff.gunPowerMul * ammo.powerMultiplier).toFixed(2)})`,
+    `弾の威力: ${tuning.bulletPower.toFixed(2)} (装填 ${ammo.name} / 総合×${(eff.weaponPowerMul * ammo.powerMultiplier).toFixed(2)})`,
     `装填時間: ${tuning.reloadTime.toFixed(2)}秒 (実効 ${eff.reloadTime.toFixed(2)}秒)`,
     `弾道ドロップ量: ${Math.round(tuning.bulletDrop)}px (現在 ${ballistics.effectiveDrop}px / ${ballistics.statusLabel})`,
   ].join('\n');
@@ -1207,6 +1457,7 @@ function frame(now) {
       effectiveReloadTime: eff.reloadTime,
       isHoldingBreath: input.isHoldingBreath,
       mode: input.mode,
+      weapon: eff.weapon,
     });
 
     const reloadProgress = state.reloadReady
@@ -1215,6 +1466,7 @@ function frame(now) {
 
     renderer.render({
       time: state.time,
+      weapon: eff.weapon,
       prizes: world.prizes,
       activeBullet: world.activeBullet,
       particles: state.particles,
@@ -1223,6 +1475,8 @@ function frame(now) {
       reticleX: state.reticleX,
       reticleY: state.reticleY,
       isHoldingBreath: input.isHoldingBreath,
+      drawCharge: state.drawCharge,
+      stringTwang: state.stringTwang,
       isHighHover: state.isHighHover,
       isLowHover: state.isLowHover,
       mode: input.mode,

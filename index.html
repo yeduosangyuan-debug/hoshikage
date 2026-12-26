@@ -12,11 +12,11 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./css/style.css?v=2.2">
+  <link rel="stylesheet" href="./css/style.css?v=3.0">
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- 上部（約54%）：射的ステージ（Canvas）＋ 銃横の装填弾スペックHUD -->
+    <!-- 上部（約54%）：射的ステージ（Canvas）＋ 装填弾HUD ＋ 装備武器クイック切替 -->
     <section id="stage-section" class="stage-section" aria-label="射的ステージ">
       <canvas id="game-canvas"></canvas>
       <div id="stage-hint" class="stage-hint" aria-live="polite"></div>
@@ -24,11 +24,18 @@
       <!-- 装填中の弾スペックHUD（銃の左横・タップ透過） -->
       <div id="ammo-hud-box" class="ammo-hud-box" aria-label="装填中の弾スペック">
         <div class="ammo-hud-row">
-          <span id="ammo-hud-name" class="ammo-hud-name">標準コルク弾</span>
+          <span id="ammo-hud-name" class="ammo-hud-name">コルク栓</span>
           <span id="ammo-hud-status" class="ammo-status-pill status-optimal">適正</span>
         </div>
         <div id="ammo-hud-meta" class="ammo-hud-meta">1.0kg ×1.0</div>
       </div>
+
+      <!-- 装備中の武器バッジ（銃の右横・ワンタップで解放済み武器を持ち替え／ショップを開く） -->
+      <button id="weapon-badge-btn" type="button" class="weapon-badge-btn" aria-label="装備中の武器を切り替える">
+        <span id="weapon-badge-icon" class="weapon-badge-icon">🔫</span>
+        <span id="weapon-badge-name" class="weapon-badge-name">コルク銃</span>
+        <span id="weapon-badge-switch" class="weapon-badge-switch">ショップ</span>
+      </button>
     </section>
 
     <!-- 回収ピット（景品トレイ）：売却してPt化するか、圧縮して次弾にするかを選ぶ -->
@@ -275,6 +282,6 @@
       };
     })();
   </script>
-  <script type="module" src="./js/main.js?v=2.2"></script>
+  <script type="module" src="./js/main.js?v=3.0"></script>
 </body>
 </html>

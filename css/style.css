@@ -186,6 +186,60 @@ body {
   border: 1px solid rgba(255, 96, 96, 0.65);
 }
 
+/* 銃の右横に浮かぶ装備武器クイック切替バッジ */
+.weapon-badge-btn {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  max-width: 44%;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: rgba(20, 12, 18, 0.8);
+  border: 1px solid rgba(255, 212, 121, 0.36);
+  color: var(--cream);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition: transform 0.08s ease, border-color 0.15s ease;
+}
+
+.weapon-badge-btn:active {
+  transform: scale(0.95);
+  border-color: var(--gold);
+}
+
+.weapon-badge-icon {
+  font-size: 13px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.weapon-badge-name {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weapon-badge-switch {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(255, 212, 121, 0.18);
+  color: var(--gold);
+  border: 1px solid rgba(255, 212, 121, 0.4);
+  line-height: 1.2;
+}
+
 /* ==================== 回収ピット（景品トレイバー） ==================== */
 .pit-bar {
   flex: 0 0 auto;
@@ -997,6 +1051,228 @@ body {
   font-size: 10px;
   font-weight: 700;
   opacity: 0.9;
+}
+
+/* ==================== 武器アーセナル（ショップ内） ==================== */
+.route-filter-row {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.route-filter-row::-webkit-scrollbar {
+  display: none;
+}
+
+.route-pill {
+  flex: 1 0 auto;
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: #2e1d25;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.route-pill.active {
+  border-color: var(--gold);
+  background: rgba(255, 212, 121, 0.2);
+  color: var(--gold);
+}
+
+.weapon-route-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.weapon-route-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 2px 2px;
+  border-bottom: 1px solid rgba(255, 212, 121, 0.14);
+}
+
+.route-title {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--gold);
+}
+
+.route-desc {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.weapon-route-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.weapon-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #2b1c23;
+  border: 1px solid var(--line);
+}
+
+.weapon-card.equipped {
+  border-color: #ffd479;
+  background: linear-gradient(180deg, #3c2427 0%, #2a1920 100%);
+  box-shadow: 0 0 12px rgba(255, 200, 90, 0.22);
+}
+
+.weapon-card.next-unlock {
+  border-style: dashed;
+  border-color: rgba(255, 212, 121, 0.34);
+  background: #241821;
+}
+
+.weapon-card.next-unlock.affordable {
+  border-style: solid;
+  border-color: rgba(255, 212, 121, 0.65);
+  background: linear-gradient(180deg, #352126 0%, #26171e 100%);
+}
+
+.weapon-card.locked-far {
+  opacity: 0.62;
+  background: #1e131a;
+}
+
+.weapon-thumb {
+  flex: 0 0 88px;
+  width: 88px;
+  height: 54px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 212, 121, 0.22);
+  background: #120b14;
+  display: block;
+}
+
+.weapon-card.equipped .weapon-thumb {
+  border-color: rgba(255, 212, 121, 0.7);
+}
+
+.weapon-card-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.weapon-card-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.weapon-tier-tag {
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 4px;
+  line-height: 1.3;
+}
+
+.weapon-tier-tag.route-firearm {
+  background: rgba(255, 160, 82, 0.22);
+  color: #ffc182;
+}
+
+.weapon-tier-tag.route-bow {
+  background: rgba(110, 232, 168, 0.22);
+  color: #8df5be;
+}
+
+.weapon-tier-tag.route-exotic {
+  background: rgba(190, 128, 255, 0.24);
+  color: #d8adff;
+}
+
+.weapon-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weapon-name.unknown {
+  color: var(--gold);
+  letter-spacing: 0.08em;
+}
+
+.weapon-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #f0d7b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.weapon-trait {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.weapon-action-btn {
+  flex: 0 0 68px;
+  min-height: 50px;
+  appearance: none;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  padding: 4px;
+}
+
+.weapon-action-btn.can-equip {
+  border-color: rgba(143, 240, 179, 0.65);
+  background: linear-gradient(180deg, #2d7d52 0%, #1d5738 100%);
+  color: #f0fff5;
+  box-shadow: 0 2px 0 #103320;
+}
+
+.weapon-action-btn.can-equip:active {
+  transform: translateY(1px);
+  filter: brightness(1.1);
+}
+
+.weapon-action-btn.is-equipped {
+  border-color: rgba(255, 212, 121, 0.6);
+  background: rgba(255, 212, 121, 0.16);
+  color: var(--gold);
+  cursor: default;
+}
+
+.weapon-action-btn.is-locked {
+  background: #231720;
+  color: var(--muted);
+  font-size: 15px;
+  cursor: default;
 }
 
 /* ==================== デバッグパネル ==================== */

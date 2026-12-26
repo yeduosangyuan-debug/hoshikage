@@ -3,7 +3,7 @@ import {
   INITIAL_SHELF_LAYOUT,
   PRIZE_CATALOG,
   STAGE_CONFIG,
-} from '../config/prizes.js?v=2.2';
+} from '../config/prizes.js?v=3.0';
 
 const SLIDE_GRAVITY = 6.6;
 const BASE_ANGULAR_IMPULSE = 1.18;
@@ -108,7 +108,9 @@ export function getPrizeMetrics(prize) {
   };
 }
 
-export function inspectAimTarget(prizes, aimX, aimY) {
+export function inspectAimTarget(prizes, aimX, aimY, sweetZoneBonus = 0) {
+  const highLimit = Math.min(0.32, HIGH_SHOT_ZONE + (sweetZoneBonus || 0));
+  const lowLimit = Math.max(0.68, LOW_SHOT_ZONE - (sweetZoneBonus || 0));
   const sorted = [...prizes].sort((a, b) => b.shelfIndex - a.shelfIndex);
   for (const prize of sorted) {
     if (prize.state !== 'standing') continue;
@@ -118,8 +120,8 @@ export function inspectAimTarget(prizes, aimX, aimY) {
         prize,
         relX: hit.relX,
         relY: hit.relY,
-        isHighShot: hit.relY <= HIGH_SHOT_ZONE,
-        isLowShot: hit.relY >= LOW_SHOT_ZONE,
+        isHighShot: hit.relY <= highLimit,
+        isLowShot: hit.relY >= lowLimit,
       };
     }
   }
@@ -162,8 +164,13 @@ export function createBullet(aimX, aimY, muzzleX, muzzleY, bulletOptions) {
   const upperY = STAGE_CONFIG.shelves[0].frontY - 22;
   const lowerY = STAGE_CONFIG.shelves[1].frontY - 22;
   const tShelf = Math.max(0, Math.min(1, (aimY - upperY) / Math.max(1, lowerY - upperY)));
-  const flightTime = 0.176 - tShelf * 0.032;
+  const weapon = bulletOptions.weaponSpec || null;
+  const speedMul = weapon && weapon.flightSpeedMul ? weapon.flightSpeedMul : 1.0;
+  const flightTime = Math.max(0.075, (0.176 - tShelf * 0.032) / speedMul);
   const ammo = bulletOptions.ammoSpec;
+  const totalPierce =
+    (ammo && ammo.pierceCount ? ammo.pierceCount : 0) +
+    (weapon && weapon.pierceBonus ? weapon.pierceBonus : 0);
 
   return {
     startX: muzzleX,
@@ -177,10 +184,12 @@ export function createBullet(aimX, aimY, muzzleX, muzzleY, bulletOptions) {
     drop: bulletOptions.drop,
     power: bulletOptions.power,
     ammoSpec: ammo,
-    pierceRemaining: ammo && ammo.pierceCount ? ammo.pierceCount : 0,
+    weaponSpec: weapon,
+    pierceRemaining: totalPierce,
     hitPrizeUids: new Set(),
     chainId: nextChainUid++,
     glassShockTriggered: false,
+    weaponEffectTriggered: false,
     trail: [{ x: muzzleX, y: muzzleY, alpha: 1 }],
     resolved: false,
     checkedShelves: [false, false],
@@ -188,18 +197,23 @@ export function createBullet(aimX, aimY, muzzleX, muzzleY, bulletOptions) {
 }
 
 /**
- * 景品への弾命中処理（第1段階の物理＋圧縮弾の材質ブレンド特性）
+ * 景品への弾命中処理（第1段階の物理＋圧縮弾ブレンド＋武器固有特性）
  */
-export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, allPrizes) {
+export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, allPrizes, world) {
   const { relX, relY, worldX, worldY } = hitInfo;
   const spec = prize.spec;
   const ammo = bullet.ammoSpec;
+  const weapon = bullet.weaponSpec;
   const bulletPower = bullet.power;
   const massEff = Math.pow(spec.mass, 0.85);
 
+  const sweetBonus = weapon && weapon.sweetZoneBonus ? weapon.sweetZoneBonus : 0;
+  const highLimit = Math.min(0.32, HIGH_SHOT_ZONE + sweetBonus);
+  const lowLimit = Math.max(0.68, LOW_SHOT_ZONE - sweetBonus);
+
   const comRelY = 1 - spec.comHeight;
-  const isHighShot = relY <= HIGH_SHOT_ZONE;
-  const isLowShot = relY >= LOW_SHOT_ZONE;
+  const isHighShot = relY <= highLimit;
+  const isLowShot = relY >= lowLimit;
   const isWobbling =
     prize.wobbleEnergy > 0.16 ||
     Math.abs(prize.thetaZ) > 0.06 ||
@@ -209,20 +223,20 @@ export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, 
   let hitZone = 'mid';
 
   if (isHighShot) {
-    const t = relY / HIGH_SHOT_ZONE;
+    const t = relY / highLimit;
     leverFactor = 1.72 - t * 0.22;
     hitZone = 'high';
   } else if (relY < comRelY - 0.05) {
-    const span = Math.max(0.08, comRelY - 0.05 - HIGH_SHOT_ZONE);
-    const t = (relY - HIGH_SHOT_ZONE) / span;
+    const span = Math.max(0.08, comRelY - 0.05 - highLimit);
+    const t = (relY - highLimit) / span;
     leverFactor = 1.06 - t * 0.62;
     hitZone = 'upper_mid';
   } else if (isLowShot) {
-    const t = (relY - LOW_SHOT_ZONE) / (1 - LOW_SHOT_ZONE);
+    const t = (relY - lowLimit) / Math.max(0.08, 1 - lowLimit);
     leverFactor = -(1.46 + t * 0.24);
     hitZone = 'low';
   } else if (relY > comRelY + 0.06) {
-    const span = Math.max(0.08, LOW_SHOT_ZONE - (comRelY + 0.06));
+    const span = Math.max(0.08, lowLimit - (comRelY + 0.06));
     const t = (relY - (comRelY + 0.06)) / span;
     leverFactor = -(0.42 + t * 0.62);
     hitZone = 'lower_mid';
@@ -243,13 +257,17 @@ export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, 
     prize.omegaZ += dOmegaZ;
   }
 
+  const weaponSlideBonus = weapon && weapon.slideBonus ? weapon.slideBonus : 1.0;
   const slideRatio = isLowShot ? 0.92 : isHighShot ? 0.3 : 0.62;
-  const dVz = (BASE_SLIDE_IMPULSE * bulletPower * slideRatio * spec.slideScale) / massEff;
+  const dVz =
+    (BASE_SLIDE_IMPULSE * bulletPower * slideRatio * spec.slideScale * weaponSlideBonus) / massEff;
   prize.vz += dVz;
 
-  // === 材質ブレンド特性1：paper_wood（紙・木）の横スピン強化 ===
-  const spinBonus = ammo && ammo.isCompressed ? ammo.spinBonus || 1.0 : 1.0;
-  const hasSpinBoost = spinBonus > 1.08;
+  // === 横スピン強化（紙・木圧縮弾 ＋ 弓・ボウガン系統の横回転トルク） ===
+  const ammoSpin = ammo && ammo.isCompressed ? ammo.spinBonus || 1.0 : 1.0;
+  const weaponSpin = weapon && weapon.spinBonus ? weapon.spinBonus : 1.0;
+  const spinBonus = ammoSpin * weaponSpin;
+  const hasSpinBoost = spinBonus > 1.12;
   const sideThreshold = hasSpinBoost ? 0.1 : 0.26;
   const absRelX = Math.abs(relX);
   let inducedSideTip = false;
@@ -292,6 +310,7 @@ export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, 
     y: worldY,
     material: prize.material,
     ammoSpec: ammo,
+    weaponSpec: weapon,
     isHighShot,
     isLowShot,
     isFollowUp: isWobbling,
@@ -300,14 +319,15 @@ export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, 
     inducedSideTip,
   });
 
-  // === 材質ブレンド特性2：glass（ガラス）の飛散ショック（周囲景品を一斉グラグラに） ===
+  // === ガラス圧縮弾の飛散ショック ===
   if (ammo && ammo.isCompressed && ammo.glassShock > 0 && !bullet.glassShockTriggered) {
     bullet.glassShockTriggered = true;
-    const affected = applyGlassShockwave(
+    const affected = applyAreaShockwave(
       allPrizes,
-      prize,
+      prize.uid,
       worldX,
       worldY,
+      130,
       ammo.glassShock,
       bullet.chainId
     );
@@ -319,16 +339,50 @@ export function applyBulletImpact(prize, hitInfo, bullet, isPiercedHit, events, 
       affectedCount: affected,
     });
   }
+
+  // === 異次元・特殊武器の着弾固有効果（魔力波紋／プラズマ衝撃波／重力特異点パルス） ===
+  if (weapon && !bullet.weaponEffectTriggered) {
+    if (weapon.gravityPulse > 0) {
+      bullet.weaponEffectTriggered = true;
+      triggerGravityPullPhase(allPrizes, world, worldX, worldY, weapon.gravityPulse, bullet.chainId);
+      events.push({
+        type: 'gravity_pulse',
+        x: worldX,
+        y: worldY,
+        strength: weapon.gravityPulse,
+      });
+    } else if (weapon.shockStrength > 0) {
+      bullet.weaponEffectTriggered = true;
+      const radius = weapon.id === 'plasma_cannon' ? 165 : 138;
+      const affected = applyAreaShockwave(
+        allPrizes,
+        prize.uid,
+        worldX,
+        worldY,
+        radius,
+        weapon.shockStrength,
+        bullet.chainId
+      );
+      events.push({
+        type: 'weapon_shock',
+        weaponId: weapon.id,
+        color: weapon.colors.accent,
+        x: worldX,
+        y: worldY,
+        radius,
+        affectedCount: affected,
+      });
+    }
+  }
 }
 
 /**
- * ガラス飛散ショック：着弾点から半径130px以内の周囲景品に衝撃を与えてグラグラ状態にする
+ * 周囲の景品に衝撃波を与えてグラグラ／転倒誘発する共通関数
  */
-function applyGlassShockwave(prizes, originPrize, ox, oy, shockStrength, chainId) {
+function applyAreaShockwave(prizes, excludeUid, ox, oy, radius, shockStrength, chainId) {
   let affected = 0;
-  const radius = 130;
   for (const p of prizes) {
-    if (p.uid === originPrize.uid || p.state !== 'standing') continue;
+    if (p.uid === excludeUid || p.state !== 'standing') continue;
     const m = getPrizeMetrics(p);
     const cx = m.baseX;
     const cy = m.baseY - m.visualHeight * 0.5;
@@ -339,12 +393,11 @@ function applyGlassShockwave(prizes, originPrize, ox, oy, shockStrength, chainId
     const massEff = Math.pow(p.spec.mass, 0.8);
     const dirX = cx >= ox ? 1 : -1;
 
-    // 周囲を一斉にグラグラにする（軽めの景品はそのまま転倒することもある）
-    const shockImpulse = (0.95 * shockStrength * (0.45 + falloff * 0.85)) / massEff;
-    p.omegaZ += shockImpulse * 0.82;
-    p.omegaX += dirX * shockImpulse * 0.58;
-    p.wobbleEnergy = Math.min(1, p.wobbleEnergy + 0.78);
-    p.hitFlash = 0.65;
+    const shockImpulse = (0.98 * shockStrength * (0.45 + falloff * 0.85)) / massEff;
+    p.omegaZ += shockImpulse * 0.84;
+    p.omegaX += dirX * shockImpulse * 0.62;
+    p.wobbleEnergy = Math.min(1, p.wobbleEnergy + 0.82);
+    p.hitFlash = 0.68;
     p.wasWobblingAtLastHit = true;
     if (!p.chainId) {
       p.chainId = chainId;
@@ -356,6 +409,47 @@ function applyGlassShockwave(prizes, originPrize, ox, oy, shockStrength, chainId
 }
 
 /**
+ * グラビティ・スリング二段階重力パルス：
+ * フェーズ1（即時）：周囲の景品を着弾点側へギュッと引き寄せる
+ * フェーズ2（0.13秒後）：逆方向＋奥へ一気に弾き飛ばして連鎖を誘発！
+ */
+function triggerGravityPullPhase(prizes, world, ox, oy, strength, chainId) {
+  const radius = 185;
+  for (const p of prizes) {
+    if (p.state !== 'standing') continue;
+    const m = getPrizeMetrics(p);
+    const cx = m.baseX;
+    const cy = m.baseY - m.visualHeight * 0.5;
+    const dist = Math.hypot(cx - ox, cy - oy);
+    if (dist > radius) continue;
+
+    const pullDir = cx >= ox ? -1 : 1; // 中心へ向かって引き寄せる
+    const massEff = Math.pow(p.spec.mass, 0.8);
+    p.omegaX += (pullDir * 1.05 * strength) / massEff;
+    p.vx += (pullDir * 36 * strength) / massEff;
+    p.wobbleEnergy = Math.min(1, p.wobbleEnergy + 0.9);
+    p.hitFlash = 0.8;
+    p.wasWobblingAtLastHit = true;
+    p.chainId = chainId;
+    p.chainDepth = Math.max(p.chainDepth, 2);
+  }
+
+  if (world) {
+    if (!Array.isArray(world.gravityPulses)) {
+      world.gravityPulses = [];
+    }
+    world.gravityPulses.push({
+      x: ox,
+      y: oy,
+      radius,
+      strength,
+      chainId,
+      timer: 0.13,
+    });
+  }
+}
+
+/**
  * 1ステップ（60Hz固定 dt）の物理更新
  */
 export function stepPhysics(world, dt, effectiveStats) {
@@ -364,6 +458,33 @@ export function stepPhysics(world, dt, effectiveStats) {
 
   if (world.activeBullet && !world.activeBullet.resolved) {
     stepBullet(world, dt, events);
+  }
+
+  // 重力特異点パルスのフェーズ2（引き寄せ→弾き飛ばし）処理
+  if (Array.isArray(world.gravityPulses) && world.gravityPulses.length > 0) {
+    for (let i = world.gravityPulses.length - 1; i >= 0; i--) {
+      const gp = world.gravityPulses[i];
+      gp.timer -= dt;
+      if (gp.timer <= 0) {
+        world.gravityPulses.splice(i, 1);
+        const affected = applyAreaShockwave(
+          prizes,
+          -1,
+          gp.x,
+          gp.y,
+          gp.radius,
+          gp.strength * 1.15,
+          gp.chainId
+        );
+        events.push({
+          type: 'gravity_burst',
+          x: gp.x,
+          y: gp.y,
+          radius: gp.radius,
+          affectedCount: affected,
+        });
+      }
+    }
   }
 
   for (const prize of prizes) {
@@ -471,23 +592,49 @@ function stepBullet(world, dt, events) {
       }
     }
 
-    // 金属貫通が残っていて既に1体に当たっていた場合、奥／隣接の別景品にも貫通衝撃波を届ける
+    // 貫通が残っていて既に1体に当たっていた場合、奥／隣接の別景品にも貫通衝撃を届ける
     if (!b.resolved && b.hitPrizeUids.size > 0 && b.pierceRemaining > 0) {
       const behindTarget = findPierceFollowTarget(world.prizes, b);
       if (behindTarget) {
         b.hitPrizeUids.add(behindTarget.prize.uid);
-        applyBulletImpact(behindTarget.prize, behindTarget.hit, b, true, events, world.prizes);
+        applyBulletImpact(behindTarget.prize, behindTarget.hit, b, true, events, world.prizes, world);
         b.pierceRemaining -= 1;
       }
     }
 
     b.resolved = true;
     if (b.hitPrizeUids.size === 0) {
+      const w = b.weaponSpec;
+      if (w && w.gravityPulse > 0) {
+        triggerGravityPullPhase(world.prizes, world, b.x, b.y, w.gravityPulse * 0.72, b.chainId);
+        events.push({ type: 'gravity_pulse', x: b.x, y: b.y, strength: w.gravityPulse * 0.72 });
+      } else if (w && w.shockStrength >= 0.9) {
+        const radius = w.id === 'plasma_cannon' ? 140 : 115;
+        const affected = applyAreaShockwave(
+          world.prizes,
+          -1,
+          b.x,
+          b.y,
+          radius,
+          w.shockStrength * 0.65,
+          b.chainId
+        );
+        events.push({
+          type: 'weapon_shock',
+          weaponId: w.id,
+          color: w.colors.accent,
+          x: b.x,
+          y: b.y,
+          radius,
+          affectedCount: affected,
+        });
+      }
       events.push({
         type: 'miss',
         x: b.x,
         y: b.y,
         ammoSpec: b.ammoSpec,
+        weaponSpec: b.weaponSpec,
       });
     }
   }
@@ -496,25 +643,27 @@ function stepBullet(world, dt, events) {
 function handleBulletContact(world, bullet, hitResult, events, canContinueToUpper) {
   const isPiercedHit = bullet.hitPrizeUids.size > 0;
   bullet.hitPrizeUids.add(hitResult.prize.uid);
-  applyBulletImpact(hitResult.prize, hitResult.hit, bullet, isPiercedHit, events, world.prizes);
+  applyBulletImpact(hitResult.prize, hitResult.hit, bullet, isPiercedHit, events, world.prizes, world);
 
   const ammo = bullet.ammoSpec;
+  const weapon = bullet.weaponSpec;
+  const weaponInnatePierce = Boolean(weapon && weapon.pierceBonus > 0);
+  const effectiveMassLimit =
+    (ammo && ammo.isCompressed ? ammo.totalMass * 1.15 : 0) +
+    (weaponInnatePierce ? 1.8 + weapon.powerMul * 0.65 : 0);
+
   const canPierce =
-    ammo &&
-    ammo.isCompressed &&
-    bullet.pierceRemaining > 0 &&
-    hitResult.prize.spec.mass <= ammo.totalMass * 1.15;
+    bullet.pierceRemaining > 0 && hitResult.prize.spec.mass <= Math.max(1.2, effectiveMassLimit);
 
   if (canPierce) {
     bullet.pierceRemaining -= 1;
-    bullet.power *= ammo.pierceRetain || 0.65;
+    bullet.power *= ammo && ammo.pierceRetain ? ammo.pierceRetain : 0.68;
     events.push({
       type: 'pierce',
       x: hitResult.hit.worldX,
       y: hitResult.hit.worldY,
     });
     if (!canContinueToUpper) {
-      // 上段で撃ち抜いた場合はそのまま直後の貫通フォローチェックへ委ねる
       bullet.resolved = false;
     }
   } else {

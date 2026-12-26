@@ -1,5 +1,6 @@
-import { STAGE_CONFIG } from '../config/prizes.js?v=2.2';
-import { getPrizeMetrics } from './physics.js?v=2.2';
+import { STAGE_CONFIG } from '../config/prizes.js?v=3.0';
+import { getPrizeMetrics } from './physics.js?v=3.0';
+import { drawFirstPersonWeapon, drawWeaponProjectile } from './weapon_renderer.js?v=3.0';
 
 /**
  * HTML5 Canvas 2D レンダラー（devicePixelRatio 完全対応）
@@ -1121,81 +1122,7 @@ export class StageRenderer {
   }
 
   _drawBullet(ctx, bullet) {
-    const t = Math.min(1, bullet.elapsed / Math.max(0.01, bullet.flightTime));
-    const trail = bullet.trail;
-    const ammo = bullet.ammoSpec;
-    const vc = ammo && ammo.visualColors ? ammo.visualColors : null;
-    const isCompressed = Boolean(ammo && ammo.isCompressed);
-
-    if (trail.length >= 2) {
-      ctx.save();
-      ctx.lineCap = 'round';
-      for (let i = 1; i < trail.length; i++) {
-        const p0 = trail[i - 1];
-        const p1 = trail[i];
-        const ratio = i / trail.length;
-        ctx.globalAlpha = ratio * (isCompressed ? 0.84 : 0.58);
-        ctx.strokeStyle = vc ? vc.trail : 'rgba(255, 250, 240, 0.56)';
-        ctx.lineWidth = Math.max(1.0, (1 - t * 0.52) * ratio * (isCompressed ? 7.4 : 5.6));
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    const baseR = ammo ? ammo.radius : 7.6;
-    const radius = baseR * (1 - t * 0.54);
-    ctx.save();
-    ctx.translate(bullet.x, bullet.y);
-    const grad = ctx.createRadialGradient(-radius * 0.28, -radius * 0.28, 0.8, 0, 0, radius);
-    grad.addColorStop(0, vc ? vc.coreLight : '#f3cca0');
-    grad.addColorStop(0.62, vc ? vc.coreMid : '#c98e52');
-    grad.addColorStop(1, vc ? vc.coreDark : '#7a4b22');
-
-    if (vc && vc.glow) {
-      ctx.shadowColor = vc.glow;
-      ctx.shadowBlur = 8;
-    }
-
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 圧縮弾の材質ブレンド表現（複数材質を混ぜたスクラップ塊らしさ）
-    if (isCompressed && ammo.ratios) {
-      if (ammo.ratios.paper_wood > 0.15) {
-        ctx.strokeStyle = 'rgba(255, 214, 120, 0.85)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, radius * 0.62, 0.3, Math.PI * 1.15);
-        ctx.stroke();
-      }
-      if (ammo.ratios.glass > 0.15) {
-        ctx.fillStyle = 'rgba(205, 252, 255, 0.9)';
-        ctx.beginPath();
-        ctx.moveTo(radius * 0.1, -radius * 0.55);
-        ctx.lineTo(radius * 0.55, -radius * 0.1);
-        ctx.lineTo(radius * 0.05, radius * 0.15);
-        ctx.closePath();
-        ctx.fill();
-      }
-      if (ammo.ratios.metal > 0.15) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.beginPath();
-        ctx.arc(-radius * 0.28, -radius * 0.28, radius * 0.28, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    ctx.strokeStyle = vc ? vc.stroke : '#522f13';
-    ctx.lineWidth = isCompressed ? 1.1 : 0.9;
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    drawWeaponProjectile(ctx, bullet);
   }
 
   _drawRings(ctx, rings) {
@@ -1227,8 +1154,18 @@ export class StageRenderer {
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025);
         ctx.stroke();
+      } else if (p.kind === 'shell') {
+        // エアライフル〜レールガンの排出空薬莢
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot || 0);
+        ctx.fillStyle = p.color || '#f2c14e';
+        ctx.fillRect(-4.2, -1.7, 8.4, 3.4);
+        ctx.fillStyle = '#fff3b8';
+        ctx.fillRect(-3.6, -1.3, 6.2, 1.1);
+        ctx.strokeStyle = '#6e4a12';
+        ctx.lineWidth = 0.7;
+        ctx.strokeRect(-4.2, -1.7, 8.4, 3.4);
       } else if (p.kind === 'shard') {
-        // ガラス飛散ショックの三角形クリスタル片
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot || 0);
         const s = p.size;
@@ -1404,102 +1341,20 @@ export class StageRenderer {
     ctx.arc(0, 0, isSpot ? 1.7 : 1.25, 0, Math.PI * 2);
     ctx.fill();
 
+    // 弓・異次元系の引き絞り／収束チャージ弧（視界を邪魔しない極細リング）
+    if (state.drawCharge > 0.05 && state.weapon && state.weapon.drawPowerBonus > 0) {
+      const charge = Math.min(1, state.drawCharge);
+      ctx.strokeStyle = charge >= 0.95 ? '#ffe066' : state.weapon.colors.accent;
+      ctx.lineWidth = charge >= 0.95 ? 2.0 : 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 3.2, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * charge);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 
   _drawCorkGun(ctx, state) {
-    const W = STAGE_CONFIG.width;
-    const H = STAGE_CONFIG.height;
-    const normX = (state.reticleX - W * 0.5) / (W * 0.5);
-    const normY = (state.reticleY - H * 0.5) / (H * 0.5);
-
-    const recoil = state.gunRecoil;
-    const cockLift = Math.sin(state.gunCockAnim * Math.PI) * 10;
-
-    const baseX = W * 0.5 + normX * 26;
-    const baseY = H + 12 + recoil * 18 - cockLift;
-    const aimAngle = normX * 0.16;
-    const pitchLift = -normY * 6 + recoil * 14;
-
-    ctx.save();
-    ctx.translate(baseX, baseY);
-    ctx.rotate(aimAngle);
-
-    const barrelTopY = -66 - pitchLift;
-    const barrelGrad = ctx.createLinearGradient(-11, barrelTopY, 11, 0);
-    barrelGrad.addColorStop(0, '#443d42');
-    barrelGrad.addColorStop(0.45, '#241f24');
-    barrelGrad.addColorStop(1, '#120e12');
-
-    ctx.fillStyle = barrelGrad;
-    ctx.beginPath();
-    ctx.moveTo(-7.5, barrelTopY);
-    ctx.lineTo(7.5, barrelTopY);
-    ctx.lineTo(13, -12);
-    ctx.lineTo(-13, -12);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255, 224, 185, 0.25)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-3, barrelTopY + 3);
-    ctx.lineTo(-5, -18);
-    ctx.stroke();
-
-    ctx.fillStyle = '#1b1416';
-    ctx.fillRect(-1.5, barrelTopY - 5, 3, 6);
-
-    if (state.reloadProgress >= 1) {
-      const ammo = state.ammoSpec;
-      const vc = ammo && ammo.visualColors ? ammo.visualColors : null;
-      const rX = ammo && ammo.isCompressed ? 6.6 : 5.8;
-      const rY = ammo && ammo.isCompressed ? 4.2 : 3.4;
-      ctx.fillStyle = vc ? vc.coreMid : '#d49a62';
-      ctx.beginPath();
-      ctx.ellipse(0, barrelTopY - 1.5, rX, rY, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = vc ? vc.stroke : '#6e421c';
-      ctx.lineWidth = ammo && ammo.isCompressed ? 1.3 : 1;
-      ctx.stroke();
-    }
-
-    if (recoil > 0.62) {
-      const fAlpha = (recoil - 0.62) / 0.38;
-      const ammo = state.lastFiredAmmo || state.ammoSpec;
-      const primary = ammo && ammo.isCompressed ? ammo.primaryMaterial : 'cork';
-      const flashRgb =
-        primary === 'metal'
-          ? '255, 224, 110'
-          : primary === 'glass'
-            ? '140, 232, 255'
-            : primary === 'paper_wood'
-              ? '255, 178, 96'
-              : '255, 232, 168';
-      const extraR = ammo && ammo.isCompressed ? Math.min(7, ammo.totalMass * 1.1) : 0;
-      ctx.fillStyle = `rgba(${flashRgb}, ${(fAlpha * 0.88).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(0, barrelTopY - 6, 10 + extraR + fAlpha * 8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const stockGrad = ctx.createLinearGradient(-24, -22, 24, 18);
-    stockGrad.addColorStop(0, '#6b3a1f');
-    stockGrad.addColorStop(0.5, '#472412');
-    stockGrad.addColorStop(1, '#261209');
-    ctx.fillStyle = stockGrad;
-    ctx.beginPath();
-    ctx.moveTo(-15, -18);
-    ctx.lineTo(15, -18);
-    ctx.lineTo(28, 22);
-    ctx.lineTo(-28, 22);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#8b8389';
-    const leverY = -20 + (1 - state.reloadProgress) * 9;
-    ctx.fillRect(10, leverY, 9, 4);
-
-    ctx.restore();
+    drawFirstPersonWeapon(ctx, state);
   }
 }

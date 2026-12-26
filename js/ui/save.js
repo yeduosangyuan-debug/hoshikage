@@ -1,17 +1,20 @@
-import { DEFAULT_CONTROL_MODE } from '../config/prizes.js?v=2.2';
-import { createInitialUpgradeLevels, UPGRADE_DEFS } from '../config/upgrades.js?v=2.2';
+import { DEFAULT_CONTROL_MODE } from '../config/prizes.js?v=3.0';
+import { createInitialUpgradeLevels, UPGRADE_DEFS } from '../config/upgrades.js?v=3.0';
+import { DEFAULT_WEAPON_ID, WEAPON_MAP } from '../config/weapons.js?v=3.0';
 
 export const SAVE_STORAGE_KEY = 'ennichi_shateki_save_v2';
 
 /**
- * 初期セーブデータを生成する（ピット内景品・装填中の圧縮弾も含む）
+ * 初期セーブデータを生成する（武器解放状態・装備武器・ピット・圧縮弾含む）
  */
 export function createDefaultSaveData() {
   return {
-    version: 2,
+    version: 3,
     points: 0,
     totalPoints: 0,
     upgrades: createInitialUpgradeLevels(),
+    unlockedWeapons: [DEFAULT_WEAPON_ID],
+    equippedWeaponId: DEFAULT_WEAPON_ID,
     pitItems: [],
     loadedAmmo: null,
     stats: {
@@ -39,7 +42,10 @@ function reportRuntimeError(context, err) {
   }
 }
 
-function sanitizeSaveData(raw) {
+/**
+ * 旧セーブ（武器キーが無い v1 / v2）を含め安全にサニタイズ＆マイグレーションする
+ */
+export function sanitizeSaveData(raw) {
   const base = createDefaultSaveData();
   if (!raw || typeof raw !== 'object') return base;
 
@@ -54,6 +60,33 @@ function sanitizeSaveData(raw) {
       const lv = Math.floor(num(raw.upgrades[def.id], 0));
       base.upgrades[def.id] = Math.min(def.maxLevel, lv);
     }
+    // 旧セーブの銃強化レベルがあれば破損させず互換保持
+    ['gunPower', 'reload', 'stability'].forEach((legacyKey) => {
+      if (raw.upgrades[legacyKey] != null) {
+        base.upgrades[legacyKey] = Math.min(12, Math.floor(num(raw.upgrades[legacyKey], 0)));
+      }
+    });
+  }
+
+  // 武器解放・装備状態の後方互換ロード（キー欠如時は初期武器コルク銃で正常起動）
+  const unlockedSet = new Set([DEFAULT_WEAPON_ID]);
+  if (Array.isArray(raw.unlockedWeapons)) {
+    for (const wid of raw.unlockedWeapons) {
+      if (typeof wid === 'string' && WEAPON_MAP[wid]) {
+        unlockedSet.add(wid);
+      }
+    }
+  }
+  base.unlockedWeapons = Array.from(unlockedSet);
+
+  if (
+    typeof raw.equippedWeaponId === 'string' &&
+    WEAPON_MAP[raw.equippedWeaponId] &&
+    unlockedSet.has(raw.equippedWeaponId)
+  ) {
+    base.equippedWeaponId = raw.equippedWeaponId;
+  } else {
+    base.equippedWeaponId = DEFAULT_WEAPON_ID;
   }
 
   if (Array.isArray(raw.pitItems)) {

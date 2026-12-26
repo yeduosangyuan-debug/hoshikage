@@ -1,4 +1,4 @@
-import { DEFAULT_CONTROL_MODE, STAGE_CONFIG } from '../config/prizes.js?v=2.2';
+import { DEFAULT_CONTROL_MODE, STAGE_CONFIG } from '../config/prizes.js?v=3.0';
 
 const MODE_B_OFFSET_CSS_PX = 60; // 仕様：指の約60px上に照準を表示
 

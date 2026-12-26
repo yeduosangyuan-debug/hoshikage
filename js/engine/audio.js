@@ -71,120 +71,285 @@ export class AudioEngine {
   }
 
   /**
-   * 発射音（標準コルク弾／紙木・ガラス・金属ブレンド圧縮弾の質量に応じて迫力が変化）
+   * 武器別プロシージャル発射音（全12種・3系統の特徴を音で表現）
    */
-  playShoot(ammoOrTier = 0) {
+  playShoot(ammoOrTier = 0, weapon = null) {
     if (!this._ensureReady()) return;
     const now = this.ctx.currentTime;
+    const wid = weapon ? weapon.id : 'cork_gun';
 
-    let level = 0;
-    if (ammoOrTier && typeof ammoOrTier === 'object') {
-      if (!ammoOrTier.isCompressed) {
-        level = 0;
-      } else if (ammoOrTier.primaryMaterial === 'metal' || ammoOrTier.totalMass >= 4.0) {
-        level = 3;
-      } else if (ammoOrTier.primaryMaterial === 'glass' || ammoOrTier.totalMass >= 2.2) {
-        level = 2;
-      } else {
-        level = 1;
-      }
-    } else {
-      level = Number(ammoOrTier) || 0;
-    }
-
-    if (level === 0) {
-      // 標準コルク弾：「ポンッ！」
+    // === ルートB：弓・ボウガン系 ===
+    if (wid === 'slingshot') {
+      // パチンコ：「パチンッ！」ゴム弾き
       const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(190, now);
-      osc.frequency.exponentialRampToValueAtTime(520, now + 0.022);
-      osc.frequency.exponentialRampToValueAtTime(115, now + 0.11);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.45, now + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.13);
-      this._playNoiseBurst(now, 0.045, 1100, 'bandpass', 1.4, 0.28);
-    } else if (level === 1) {
-      // 紙・木圧縮弾：「バシュッ／ボッ！」
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const g = this.ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(160, now);
-      osc.frequency.exponentialRampToValueAtTime(380, now + 0.018);
-      osc.frequency.exponentialRampToValueAtTime(78, now + 0.13);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.5, now + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(680, now + 0.025);
+      osc.frequency.exponentialRampToValueAtTime(170, now + 0.09);
+      g.gain.setValueAtTime(0.36, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.15);
-      this._playNoiseBurst(now, 0.06, 900, 'bandpass', 1.1, 0.34);
-    } else if (level === 2) {
-      // ガラス／中重量圧縮弾：「パキンッ／ヒュン！」
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(260, now);
-      osc.frequency.exponentialRampToValueAtTime(680, now + 0.02);
-      osc.frequency.exponentialRampToValueAtTime(110, now + 0.14);
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(2400, now);
-      filter.frequency.exponentialRampToValueAtTime(420, now + 0.14);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.42, now + 0.005);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.16);
-
-      const ping = this.ctx.createOscillator();
-      const pg = this.ctx.createGain();
-      ping.type = 'sine';
-      ping.frequency.setValueAtTime(2800, now);
-      ping.frequency.exponentialRampToValueAtTime(1600, now + 0.09);
-      pg.gain.setValueAtTime(0.16, now);
-      pg.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-      ping.connect(pg);
-      pg.connect(this.ctx.destination);
-      ping.start(now);
-      ping.stop(now + 0.11);
-      this._playNoiseBurst(now, 0.065, 2200, 'bandpass', 1.2, 0.32);
-    } else {
-      // 金属／超重量圧縮弾：「ズドンッ！」
-      const sub = this.ctx.createOscillator();
-      const sg = this.ctx.createGain();
-      sub.type = 'sine';
-      sub.frequency.setValueAtTime(155, now);
-      sub.frequency.exponentialRampToValueAtTime(42, now + 0.22);
-      sg.gain.setValueAtTime(0.001, now);
-      sg.gain.linearRampToValueAtTime(0.62, now + 0.008);
-      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-      sub.connect(sg);
-      sg.connect(this.ctx.destination);
-      sub.start(now);
-      sub.stop(now + 0.25);
-
-      const metal = this.ctx.createOscillator();
-      const mg = this.ctx.createGain();
-      metal.type = 'triangle';
-      metal.frequency.setValueAtTime(920, now);
-      metal.frequency.exponentialRampToValueAtTime(280, now + 0.12);
-      mg.gain.setValueAtTime(0.28, now);
-      mg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-      metal.connect(mg);
-      mg.connect(this.ctx.destination);
-      metal.start(now);
-      metal.stop(now + 0.14);
-      this._playNoiseBurst(now, 0.11, 680, 'lowpass', 0.9, 0.44);
+      osc.stop(now + 0.11);
+      this._playNoiseBurst(now, 0.035, 1600, 'bandpass', 1.6, 0.22);
+      return;
     }
+
+    if (wid === 'crossbow' || wid === 'compound_bow' || wid === 'ballista') {
+      // 弓・ボウガン・バリスタ：「ビィン！シュッ！」弦振動＋風切り
+      const heavy = wid === 'ballista';
+      const twang = this.ctx.createOscillator();
+      const tg = this.ctx.createGain();
+      twang.type = 'sawtooth';
+      const baseF = heavy ? 115 : wid === 'compound_bow' ? 210 : 175;
+      twang.frequency.setValueAtTime(baseF * 1.45, now);
+      twang.frequency.exponentialRampToValueAtTime(baseF, now + 0.18);
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.setValueAtTime(heavy ? 650 : 1200, now);
+      flt.Q.setValueAtTime(3.0, now);
+      tg.gain.setValueAtTime(heavy ? 0.44 : 0.34, now);
+      tg.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.28 : 0.2));
+      twang.connect(flt);
+      flt.connect(tg);
+      tg.connect(this.ctx.destination);
+      twang.start(now);
+      twang.stop(now + 0.3);
+
+      // 風切り「シュッ！」
+      this._playNoiseBurst(now + 0.015, 0.09, heavy ? 1400 : 2800, 'bandpass', 1.3, 0.28);
+      if (heavy) {
+        this._playLowPunch(now, 120, 42, 0.42, 0.18);
+      }
+      return;
+    }
+
+    // === ルートC：異次元・ロマン系 ===
+    if (wid === 'catapult') {
+      // 卓上カタパルト：「バチンッ！」木製アーム振り上げ
+      this._playLowPunch(now, 240, 75, 0.46, 0.14);
+      this._playNoiseBurst(now, 0.055, 880, 'bandpass', 1.2, 0.34);
+      return;
+    }
+
+    if (wid === 'rune_rod') {
+      // 魔導ルーンロッド：「キィン…ボゥン！」神秘共鳴
+      [880, 1320, 1760].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now + idx * 0.015);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.25, now + 0.18);
+        g.gain.setValueAtTime(0.14, now + idx * 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now + idx * 0.015);
+        osc.stop(now + 0.24);
+      });
+      this._playLowPunch(now + 0.02, 220, 95, 0.26, 0.18);
+      return;
+    }
+
+    if (wid === 'plasma_cannon') {
+      // プラズマ砲：「ズバァン！」SFプラズマ放電
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(980, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.22);
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(3400, now);
+      flt.frequency.exponentialRampToValueAtTime(380, now + 0.22);
+      g.gain.setValueAtTime(0.36, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+      this._playLowPunch(now, 160, 48, 0.45, 0.2);
+      return;
+    }
+
+    if (wid === 'gravity_sling') {
+      // グラビティ・スリング：「ギュゥゥン…ドォン！」重力収束解放
+      const wub = this.ctx.createOscillator();
+      const wg = this.ctx.createGain();
+      wub.type = 'sine';
+      wub.frequency.setValueAtTime(420, now);
+      wub.frequency.exponentialRampToValueAtTime(62, now + 0.26);
+      wg.gain.setValueAtTime(0.48, now);
+      wg.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      wub.connect(wg);
+      wg.connect(this.ctx.destination);
+      wub.start(now);
+      wub.stop(now + 0.3);
+
+      const shimmer = this.ctx.createOscillator();
+      const sg = this.ctx.createGain();
+      shimmer.type = 'triangle';
+      shimmer.frequency.setValueAtTime(1480, now);
+      shimmer.frequency.exponentialRampToValueAtTime(520, now + 0.22);
+      sg.gain.setValueAtTime(0.16, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      shimmer.connect(sg);
+      sg.connect(this.ctx.destination);
+      shimmer.start(now);
+      shimmer.stop(now + 0.25);
+      return;
+    }
+
+    // === ルートA：スタンダード重火器 ===
+    if (wid === 'railgun') {
+      // タクティカル・レールガン：「ビシュウゥン！」電磁加速音
+      const zap = this.ctx.createOscillator();
+      const zg = this.ctx.createGain();
+      zap.type = 'sawtooth';
+      zap.frequency.setValueAtTime(2400, now);
+      zap.frequency.exponentialRampToValueAtTime(220, now + 0.2);
+      zg.gain.setValueAtTime(0.32, now);
+      zg.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      zap.connect(zg);
+      zg.connect(this.ctx.destination);
+      zap.start(now);
+      zap.stop(now + 0.23);
+      this._playLowPunch(now, 175, 42, 0.56, 0.24);
+      this._playNoiseBurst(now, 0.09, 3600, 'highpass', 1.2, 0.32);
+      return;
+    }
+
+    if (wid === 'amr_sniper') {
+      // 対物スナイパーライフル：「ドォン！」
+      this._playLowPunch(now, 165, 38, 0.62, 0.24);
+      this._playNoiseBurst(now, 0.12, 820, 'lowpass', 0.8, 0.45);
+      this._playNoiseBurst(now, 0.05, 2200, 'bandpass', 1.4, 0.28);
+      return;
+    }
+
+    if (wid === 'air_rifle') {
+      // 競技用エアライフル：「バシュッ！」
+      this._playLowPunch(now, 210, 82, 0.44, 0.12);
+      this._playNoiseBurst(now, 0.06, 1500, 'bandpass', 1.3, 0.34);
+      return;
+    }
+
+    // 縁日コルク銃（＋圧縮弾質量による重み変化）
+    const isHeavyAmmo =
+      ammoOrTier && typeof ammoOrTier === 'object' && ammoOrTier.isCompressed && ammoOrTier.totalMass >= 2.2;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isHeavyAmmo ? 150 : 190, now);
+    osc.frequency.exponentialRampToValueAtTime(isHeavyAmmo ? 390 : 520, now + 0.022);
+    osc.frequency.exponentialRampToValueAtTime(isHeavyAmmo ? 85 : 115, now + 0.11);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.45, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+    this._playNoiseBurst(now, 0.045, 1100, 'bandpass', 1.4, 0.28);
+  }
+
+  _playLowPunch(startTime, startF, endF, volume, duration) {
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(startF, startTime);
+    osc.frequency.exponentialRampToValueAtTime(endF, startTime + duration);
+    g.gain.setValueAtTime(0.001, startTime);
+    g.gain.linearRampToValueAtTime(volume, startTime + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.02);
+  }
+
+  /**
+   * 弓・ボウガン引き絞り時の「ギギッ…」張力音
+   */
+  playBowDraw() {
+    if (!this._ensureReady()) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(185, now);
+    osc.frequency.linearRampToValueAtTime(255, now + 0.09);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.09, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  /**
+   * 武器持ち替え時の気持ちいい「カチャッ♪」音
+   */
+  playEquip() {
+    if (!this._ensureReady()) return;
+    const now = this.ctx.currentTime;
+    this._playNoiseBurst(now, 0.025, 2200, 'bandpass', 2.2, 0.2);
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(920, now + 0.03);
+    osc.frequency.exponentialRampToValueAtTime(1480, now + 0.09);
+    g.gain.setValueAtTime(0.14, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(now + 0.03);
+    osc.stop(now + 0.12);
+  }
+
+  /**
+   * 魔力波紋／プラズマ衝撃波の着弾共鳴音
+   */
+  playMagicWave() {
+    if (!this._ensureReady()) return;
+    const now = this.ctx.currentTime;
+    [520, 780, 1040].forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.65, now + 0.22);
+      g.gain.setValueAtTime(idx === 0 ? 0.18 : 0.1, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    });
+  }
+
+  /**
+   * グラビティ・スリングの重力収束→解放音
+   */
+  playGravityPulse() {
+    if (!this._ensureReady()) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.12);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.28);
+    g.gain.setValueAtTime(0.38, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.34);
   }
 
   /**

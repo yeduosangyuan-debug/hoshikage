@@ -1,6 +1,10 @@
 /**
- * ポイント数値フォーマット・装填中の弾スペックHUD・回収ピットUI表示管理
+ * ポイント数値フォーマット・装備中武器バッジ・装填中の弾スペックHUD・回収ピットUI管理
  */
+
+import { WEAPON_ROUTES } from '../config/weapons.js?v=3.0';
+
+const ROUTE_ICON_MAP = Object.fromEntries(WEAPON_ROUTES.map((r) => [r.id, r.icon]));
 
 export function formatPoints(value) {
   const n = Math.max(0, Math.floor(Number(value) || 0));
@@ -26,6 +30,10 @@ export class HudController {
     ammoHudNameEl,
     ammoHudMetaEl,
     ammoHudStatusEl,
+    weaponBadgeBtnEl,
+    weaponBadgeIconEl,
+    weaponBadgeNameEl,
+    weaponBadgeSwitchEl,
     pitSlotsEl,
     pitCountEl,
     sellBtnEl,
@@ -45,6 +53,10 @@ export class HudController {
     this.ammoHudNameEl = ammoHudNameEl;
     this.ammoHudMetaEl = ammoHudMetaEl;
     this.ammoHudStatusEl = ammoHudStatusEl;
+    this.weaponBadgeBtnEl = weaponBadgeBtnEl;
+    this.weaponBadgeIconEl = weaponBadgeIconEl;
+    this.weaponBadgeNameEl = weaponBadgeNameEl;
+    this.weaponBadgeSwitchEl = weaponBadgeSwitchEl;
     this.pitSlotsEl = pitSlotsEl;
     this.pitCountEl = pitCountEl;
     this.sellBtnEl = sellBtnEl;
@@ -83,11 +95,28 @@ export class HudController {
   }
 
   /**
-   * 銃の横のコンパクトHUDに装填中の弾（質量・主な材質・予測飛距離ステータス）を表示する
+   * 装備中武器バッジ（アイコン・名前・クイック持ち替え表示）を更新
    */
-  updateAmmoHud(ammo, ballistics) {
+  updateEquippedWeapon(weapon, unlockedCount = 1) {
+    if (!weapon) return;
+    if (this.weaponBadgeIconEl) {
+      this.weaponBadgeIconEl.textContent = ROUTE_ICON_MAP[weapon.route] || '🔫';
+    }
+    if (this.weaponBadgeNameEl) {
+      this.weaponBadgeNameEl.textContent = weapon.shortName;
+    }
+    if (this.weaponBadgeSwitchEl) {
+      this.weaponBadgeSwitchEl.textContent = unlockedCount > 1 ? '⇄' : 'ショップ';
+    }
+  }
+
+  /**
+   * 銃の左横HUDに装填中の弾（標準弾or圧縮弾・質量・材質・予測飛距離ステータス）を表示する
+   */
+  updateAmmoHud(ammo, ballistics, weapon) {
+    const stdName = weapon ? weapon.ammoName : 'コルク栓';
     if (this.ammoLabelEl) {
-      this.ammoLabelEl.textContent = ammo.isCompressed ? '圧縮弾' : 'コルク';
+      this.ammoLabelEl.textContent = ammo.isCompressed ? '圧縮弾' : weapon ? weapon.shortName : 'コルク';
       this.ammoLabelEl.classList.toggle('is-compressed', Boolean(ammo.isCompressed));
     }
     if (!this.ammoHudBoxEl) return;
@@ -95,24 +124,24 @@ export class HudController {
     this.ammoHudBoxEl.classList.toggle('compressed', Boolean(ammo.isCompressed));
     this.ammoHudNameEl.textContent = ammo.isCompressed
       ? `${ammo.name} [${ammo.materialSummary}]`
-      : '標準コルク弾';
+      : stdName;
 
     const traits = [];
     if (ammo.isCompressed) {
       if (ammo.spinBonus > 1.08) traits.push('スピン');
       if (ammo.glassShock > 0) traits.push('飛散');
       if (ammo.pierceCount > 0) traits.push('貫通');
+    } else if (weapon && weapon.drawPowerBonus > 0) {
+      traits.push('引き絞り');
     }
     const traitSuffix = traits.length > 0 ? ` ・${traits.join('/')}` : '';
-    this.ammoHudMetaEl.textContent = `${ammo.totalMass.toFixed(1)}kg ×${ammo.powerMultiplier.toFixed(1)}${traitSuffix}`;
+    const totalMul = weapon ? weapon.powerMul * ammo.powerMultiplier : ammo.powerMultiplier;
+    this.ammoHudMetaEl.textContent = `${ammo.totalMass.toFixed(1)}kg ×${totalMul.toFixed(1)}${traitSuffix}`;
 
     this.ammoHudStatusEl.textContent = ballistics.statusLabel;
     this.ammoHudStatusEl.className = `ammo-status-pill status-${ballistics.status}`;
   }
 
-  /**
-   * 回収ピット（景品トレイ）のアイテムアイコン列・個数・売却/圧縮ボタンを更新する
-   */
   updatePit({ items, pitCapacity, totalSellPt, pressCapacity, hasCompressedAmmo }) {
     if (!this.pitSlotsEl) return;
 
@@ -132,7 +161,6 @@ export class HudController {
       this.pitSlotsEl.innerHTML = chips;
     }
 
-    // 💰 売却ボタン
     const hasItems = items.length > 0;
     this.sellBtnEl.disabled = !hasItems;
     this.sellBtnEl.textContent = hasItems
@@ -140,7 +168,6 @@ export class HudController {
       : '💰 売却';
     this.sellBtnEl.classList.toggle('ready', hasItems);
 
-    // 🗜️ 圧縮ボタン
     const canCompress = hasItems && !hasCompressedAmmo;
     this.compressBtnEl.disabled = !canCompress;
     if (hasCompressedAmmo) {
@@ -165,23 +192,24 @@ export class HudController {
     }
   }
 
-  updateReload({ reloadReady, reloadElapsed, effectiveReloadTime, isHoldingBreath, mode }) {
+  updateReload({ reloadReady, reloadElapsed, effectiveReloadTime, isHoldingBreath, mode, weapon }) {
     const progress = reloadReady
       ? 1
       : Math.max(0, Math.min(1, reloadElapsed / Math.max(0.05, effectiveReloadTime)));
 
     this.reloadFillEl.style.transform = `scaleX(${progress.toFixed(4)})`;
 
+    const isBow = weapon && weapon.route === 'bow';
     if (reloadReady) {
       this.reloadStatusEl.textContent = 'OK';
       this.reloadStatusEl.classList.remove('reloading');
       this.fireBtnEl.classList.remove('reloading');
       if (isHoldingBreath && mode === 'A') {
-        this.fireBtnLabelEl.textContent = '狙う';
+        this.fireBtnLabelEl.textContent = isBow ? '引く' : '狙う';
         this.fireBtnSubEl.textContent = '離して発射!';
       } else {
         this.fireBtnLabelEl.textContent = '撃つ';
-        this.fireBtnSubEl.textContent = '長押し:息止め';
+        this.fireBtnSubEl.textContent = isBow ? '長押し:引き絞り' : '長押し:息止め';
       }
     } else {
       this.reloadStatusEl.textContent = '装填';

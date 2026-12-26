@@ -1,11 +1,13 @@
 /**
- * 強化ショップ定義（役割が明確な3カテゴリ：銃・プレス機・屋台）
- * すべての強化は「1発の極み（常に1発のみ発射）」と圧縮循環ループを強化する。
+ * 強化ショップ定義（プレス機・屋台）＆武器性能との統合実効ステータス算出
+ * ※銃本体は「🔫 武器」タブの3系統・12種アーセナル進化へ刷新。
+ * ※旧セーブの gunPower / reload / stability レベルも後方互換としてそのまま反映します。
  */
 
-export const UPGRADE_CATEGORIES = [
-  { id: 'all', label: 'すべて' },
-  { id: 'gun', label: '🔫 銃' },
+import { getWeaponById } from './weapons.js?v=3.0';
+
+export const SHOP_TABS = [
+  { id: 'weapons', label: '🔫 武器' },
   { id: 'press', label: '🗜️ プレス機' },
   { id: 'stall', label: '🏮 屋台' },
 ];
@@ -14,39 +16,6 @@ export const PRESS_CAP_STEPS = [2, 3, 5, 8];
 export const PIT_CAP_STEPS = [6, 10, 16];
 
 export const UPGRADE_DEFS = [
-  // ===== 🔫 銃（射出機構） =====
-  {
-    id: 'gunPower',
-    category: 'gun',
-    name: '射出パワー（バネ→高圧空気）',
-    desc: '重い圧縮弾を遠くまで真っ直ぐ飛ばし、基礎撃力も上昇',
-    baseCost: 35,
-    growthRate: 1.58,
-    maxLevel: 12,
-    formatValue: (lv) =>
-      `適正${getLaunchCapacity(lv).toFixed(1)}kg / ×${getGunPowerMultiplier(lv).toFixed(2)}`,
-  },
-  {
-    id: 'reload',
-    category: 'gun',
-    name: '装填速度（コッキング）',
-    desc: '発射後のリロード時間を短縮（最短0.25秒）',
-    baseCost: 40,
-    growthRate: 1.65,
-    maxLevel: 10,
-    formatValue: (lv, baseReload = 0.85) => `${getEffectiveReloadTime(baseReload, lv).toFixed(2)}秒`,
-  },
-  {
-    id: 'stability',
-    category: 'gun',
-    name: '安定性（ストック/サイト）',
-    desc: '手ブレ振幅を軽減し、息止め時の安定性能を向上',
-    baseCost: 35,
-    growthRate: 1.60,
-    maxLevel: 10,
-    formatValue: (lv) => `ブレ-${Math.round((1 - getSwayUpgradeMultiplier(lv)) * 100)}%`,
-  },
-
   // ===== 🗜️ プレス機（圧縮機構） =====
   {
     id: 'pressCap',
@@ -108,7 +77,7 @@ export const UPGRADE_DEFS = [
     name: '棚補充＆陳列数',
     desc: '棚全滅時の補充時間を短縮＆同時陳列数を増やす',
     baseCost: 65,
-    growthRate: 1.90,
+    growthRate: 1.9,
     maxLevel: 6,
     formatValue: (lv) => `${getShelfCapacity(lv)}個 / ${getRestockDelay(lv).toFixed(2)}秒`,
   },
@@ -133,28 +102,6 @@ export function getUpgradeCost(id, currentLevel) {
     return def.stepCosts[currentLevel];
   }
   return Math.floor(def.baseCost * Math.pow(def.growthRate, currentLevel));
-}
-
-export function getLaunchCapacity(gunPowerLevel) {
-  // 初期 2.2kg まで適正、Lvごとに +0.85kg（最大 12.4kg）
-  return Number((2.2 + (gunPowerLevel || 0) * 0.85).toFixed(2));
-}
-
-export function getGunPowerMultiplier(gunPowerLevel) {
-  return 1 + (gunPowerLevel || 0) * 0.12;
-}
-
-export function getEffectiveReloadTime(baseReloadTime, reloadLevel) {
-  const reduced = baseReloadTime - (reloadLevel || 0) * 0.06;
-  return Math.max(0.25, Number(reduced.toFixed(3)));
-}
-
-export function getSwayUpgradeMultiplier(stabilityLevel) {
-  return Math.max(0.4, 1 - (stabilityLevel || 0) * 0.06);
-}
-
-export function getBreathSwayRatio(stabilityLevel) {
-  return Math.max(0.1, 0.22 - (stabilityLevel || 0) * 0.012);
 }
 
 export function getPressCapacity(pressCapLevel) {
@@ -183,19 +130,39 @@ export function getShelfCapacity(restockLevel) {
 }
 
 /**
- * 現在の強化レベルと第1段階デバッグベース値から実効パラメータを算出する
+ * 装備中の武器＋プレス機・屋台強化（＋旧セーブ互換の銃ボーナス）から実効ステータスを算出
  */
-export function computeEffectiveStats(tuning, upgrades) {
-  const gunPowerMul = getGunPowerMultiplier(upgrades.gunPower);
-  const swayMul = getSwayUpgradeMultiplier(upgrades.stability);
+export function computeEffectiveStats(tuning, upgrades, equippedWeaponId) {
+  const weapon = getWeaponById(equippedWeaponId);
+
+  // 旧セーブ互換（旧版の gunPower / reload / stability を持っていれば損をしないよう加算）
+  const legacyGunPowerLv = upgrades.gunPower || 0;
+  const legacyReloadLv = upgrades.reload || 0;
+  const legacyStabilityLv = upgrades.stability || 0;
+
+  const legacyPowerMul = 1 + legacyGunPowerLv * 0.12;
+  const legacySwayMul = Math.max(0.4, 1 - legacyStabilityLv * 0.06);
+
+  const launchCapacity = Number(
+    (2.2 + weapon.launchCapBonus + legacyGunPowerLv * 0.85).toFixed(2)
+  );
+  const reloadTime = Math.max(
+    0.25,
+    Number((tuning.reloadTime * weapon.reloadMul - legacyReloadLv * 0.06).toFixed(3))
+  );
+  const baseBulletPower = tuning.bulletPower * weapon.powerMul * legacyPowerMul;
+  const swayStrength = tuning.swayStrength * weapon.swayMul * legacySwayMul;
+  const breathSwayRatio = Math.max(0.1, 0.22 - legacyStabilityLv * 0.012);
 
   return {
-    launchCapacity: getLaunchCapacity(upgrades.gunPower),
-    gunPowerMul,
-    baseBulletPower: tuning.bulletPower * gunPowerMul,
-    reloadTime: getEffectiveReloadTime(tuning.reloadTime, upgrades.reload),
-    swayStrength: tuning.swayStrength * swayMul,
-    breathSwayRatio: getBreathSwayRatio(upgrades.stability),
+    weapon,
+    launchCapacity,
+    weaponPowerMul: weapon.powerMul * legacyPowerMul,
+    baseBulletPower,
+    reloadTime,
+    swayStrength,
+    breathSwayRatio,
+    baseDropForWeapon: Math.round(tuning.bulletDrop * weapon.dropMul),
     pressCapacity: getPressCapacity(upgrades.pressCap),
     pressDensityMul: getPressDensityMultiplier(upgrades.pressDensity),
     pitCapacity: getPitCapacity(upgrades.pitCap),
